@@ -172,3 +172,20 @@
   rebuilds the links as a `www.youtube.com` queue, so the music lock is checked
   on the file's own links, not on the URL it becomes
   (`a_file_of_music_links_is_locked_like_the_links_themselves`).
+- **A guess stays a guess until something confirms it.** The sidecar's
+  `#unsure` lines record each track on disk that nothing confirmed (`kept`,
+  `weak`, `nomatch`), because only a live run knew, and a folder opened
+  later called every one of them settled. `write_manifest` records a guess
+  made this pass and clears one that a lookup confirmed (`Ok`), a person
+  typed (`Manual`) or whose track left the playlist (`Gone`); every other
+  status keeps what the sidecar holds, since a resync reads a file already
+  here as `Have` without looking it up again. The guesses are read back onto
+  `Have` rows by `open_shelf` and, after `tag_tracks`, by `recall_guesses`,
+  so a resync's run and its finish menu show them too; a copy brings its
+  source's guess with it, since it is the same file. `shelves` counts them
+  for the library row, leaving out departed files, which it counts as
+  departed, and an edit that changes them sends the library again
+  (`an_unconfirmed_track_is_remembered_until_confirmed_and_shows_when_reopened`,
+  `the_unsure_lines_survive_every_writer_and_name_only_tracks_still_listed`,
+  `a_departed_guess_is_counted_once_and_clears`,
+  `a_copied_guess_arrives_as_a_guess`).

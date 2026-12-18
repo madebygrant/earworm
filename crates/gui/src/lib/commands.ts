@@ -1,9 +1,12 @@
 // The commands the page sends, as serde reads them.
+import type { Candidate } from "./protocol";
 export type Pick = [string, string];
 export type Cmd =
   | { Edit: number }
   | { Cover: number }
   | { Search: number }
+  | { Candidates: number }
+  | { Choose: { index: number; candidate: Candidate } }
   | { Open: [string, string | null] }
   | "SyncOne"
   | { Sync: string }

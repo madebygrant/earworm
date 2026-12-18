@@ -88,6 +88,50 @@ impl Status {
         }
     }
 
+    /// The desktop's word, from the glossary in docs/rules/desktop.md. Not bound by `STATUS_WIDTH`, which is the
+    /// terminal's column, and never shown in the terminal, which keeps `label`.
+    pub fn desktop_label(self) -> &'static str {
+        match self {
+            Status::Pending => "Waiting",
+            Status::Have => "Already have",
+            Status::Downloading => "Downloading",
+            Status::Downloaded => "Downloaded",
+            Status::Tagging => "Tagging",
+            Status::Converting => "Converting",
+            Status::Ok => "Confirmed",
+            Status::Manual => "Edited",
+            Status::Kept | Status::Weak | Status::NoMatch => "Unconfirmed",
+            Status::Failed => "Download failed",
+            Status::Gone => "Left the playlist",
+            Status::Skipped => "Not downloaded",
+            Status::Local => "From your files",
+        }
+    }
+
+    /// A tag guess nothing confirmed. Unlike `wants_a_look`, never a failed download, which has no file to
+    /// confirm: the desktop counts the two apart.
+    pub fn unconfirmed(self) -> bool {
+        matches!(self, Status::Kept | Status::Weak | Status::NoMatch)
+    }
+
+    /// A state the desktop leaves unsaid in a track list, which shows a track's state only when it is wrong.
+    // Exhaustive, so a new status has to say whether it is news.
+    pub fn quiet(self) -> bool {
+        match self {
+            Status::Ok | Status::Manual | Status::Have | Status::Local | Status::Downloaded => true,
+            Status::Pending
+            | Status::Downloading
+            | Status::Tagging
+            | Status::Converting
+            | Status::Kept
+            | Status::Weak
+            | Status::NoMatch
+            | Status::Failed
+            | Status::Gone
+            | Status::Skipped => false,
+        }
+    }
+
     /* Nothing has confirmed these: three are guesses at a tag and the
        fourth has no file. What `n` jumps between, what the review filter
        keeps, and what the finish menu counts when it offers to help. */
@@ -294,6 +338,12 @@ pub struct Shelf {
     pub artist: Option<String>,
     #[serde(default)]
     pub year: Option<u16>,
+    /// Tracks on disk that nothing confirmed, from the sidecar's `#unsure` lines.
+    #[serde(default)]
+    pub unconfirmed: usize,
+    /// Files on disk the last sync's `.m3u8` leaves out: tracks that left the playlist.
+    #[serde(default)]
+    pub departed: usize,
 }
 
 /// What earworm knows about cliamp. `Missing` is also the starting guess, so
@@ -423,6 +473,16 @@ pub struct TopRow {
     pub have: bool,
 }
 
+/// A match Deezer offers for a track, for the desktop's review to choose between.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Candidate {
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub cover: Option<String>,
+    pub isrc: Option<String>,
+}
+
 /// An artist Deezer calls related, with how much of them the library holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RelatedRow {
@@ -443,6 +503,10 @@ pub enum Cmd {
     /// Carries the track index, like `Edit`: the row is still there, and a
     /// cursor position would name whatever moved under it by answer time.
     Search(usize),
+    /// Deezer's other matches for a track, answered by `Msg::Candidates`. Writes nothing.
+    Candidates(usize),
+    /// Write one of those matches into the track, as `Search` writes its own hit.
+    Choose { index: usize, candidate: Candidate },
     /// Load a library row from its manifest, with no network behind it. The
     /// folder and not the row: the worker re-reads the library, and a row
     /// position would then name whatever had moved into it. The filename is
@@ -695,6 +759,10 @@ pub enum Msg {
     /// Tracks the next pick gate opens unmarked: what a partial album already has. Sent just before `Pick`,
     /// so the marks are right from the first frame the gate is open.
     PickHeld(Vec<usize>),
+    /// What the scan guessed the link is, before the pick gate opens: an album, a playlist, or nothing decided.
+    KindGuess(Option<crate::manifest::Kind>),
+    /// The matches `Cmd::Candidates` asked for, or why there are none. `index` names the track they are for.
+    Candidates { index: usize, rows: Result<Vec<Candidate>, String> },
     Top { name: String, rows: Result<Vec<TopRow>, String> },
     Related { name: String, rows: Result<Vec<RelatedRow>, String> },
     /// Starred artists' releases not seen before, as (artist, release id, title), newest first.
@@ -992,6 +1060,19 @@ mod tests {
         }
     }
 
+    // The desktop counts a failed download apart from a guess, and says nothing for a track that is fine.
+    #[test]
+    fn every_status_has_a_desktop_word_and_unconfirmed_never_counts_a_failure() {
+        for status in TALLY {
+            assert!(!status.desktop_label().is_empty(), "{status:?} has no desktop word");
+            assert!(!status.unconfirmed() || status.wants_a_look(), "{status:?} is unconfirmed but not worth a look");
+            assert!(!(status.quiet() && status.wants_a_look()), "{status:?} wants a look and is left unsaid");
+        }
+        assert!(Status::Failed.wants_a_look() && !Status::Failed.unconfirmed());
+        assert_eq!(Status::Gone.desktop_label(), "Left the playlist");
+        assert_eq!(crate::view::kind_label_desktop(None), "Everything");
+    }
+
     // A front end in another process or a webview sees only JSON, so every message and command has to come
     // back from it unchanged. Compared as JSON twice over, since neither enum is `PartialEq`.
     #[test]
@@ -1264,6 +1345,7 @@ pub mod test_support {
             group: crate::config::Group::Extras,
             desktop: true,
         };
+        let candidate = Candidate { title: "Nightcall".into(), artist: "Kavinsky".into(), album: Some("OutRun".into()), cover: Some("https://e/outrun.jpg".into()), isrc: Some("FRZ031300001".into()) };
         let album = AlbumRow { id: 7, title: "Zuckerzeit".into(), year: Some(1974), kind: "album".into(), have: 2, of: Some(10), new: true, cover: "https://e/zuckerzeit.jpg".into() };
         vec![
             Msg::Stage("fetching".into()),
@@ -1289,6 +1371,8 @@ pub mod test_support {
             Msg::Discography { name: "Cluster".into(), found: Some(("Cluster".into(), 48210)), rows: Ok(vec![album]) },
             Msg::Picture { name: "Cluster".into(), url: "https://e/cluster.jpg".into() },
             Msg::PickHeld(vec![2, 3]),
+            Msg::KindGuess(Some(crate::manifest::Kind::Album)),
+            Msg::Candidates { index: 1, rows: Ok(vec![candidate.clone()]) },
             Msg::Top { name: "Can".into(), rows: Ok(vec![TopRow { title: "Vitamin C".into(), album: "Ege Bamyasi".into(), have: true }]) },
             Msg::Related { name: "Can".into(), rows: Err("offline".into()) },
             Msg::NewReleases(vec![("Can".into(), 9, "New".into())]),
@@ -1314,11 +1398,14 @@ pub mod test_support {
     }
 
     pub fn every_cmd() -> Vec<Cmd> {
+        let candidate = Candidate { title: "Nightcall".into(), artist: "Kavinsky".into(), album: Some("OutRun".into()), cover: Some("https://e/outrun.jpg".into()), isrc: Some("FRZ031300001".into()) };
         let p = || PathBuf::from("/music/Krautrock");
         vec![
             Cmd::Edit(1),
             Cmd::Cover(1),
             Cmd::Search(1),
+            Cmd::Candidates(1),
+            Cmd::Choose { index: 1, candidate: candidate.clone() },
             Cmd::Open(p(), Some("01 - a.opus".into())),
             Cmd::SyncOne,
             Cmd::Sync(p()),

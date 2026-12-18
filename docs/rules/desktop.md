@@ -415,3 +415,12 @@
   Finder). Nothing pins the wording in a test, since a test that bans words
   would also ban them where they are right, so the wave review checks it;
   the labels' source is pinned where wave 2 adds them.
+- **A chosen match is written as `T` writes its own.** `Cmd::Candidates`
+  asks Deezer for a track's other matches and writes nothing; `Cmd::Choose`
+  hands the one picked to `write_match`, the same path `search` takes, so
+  the tags, art, row, filename and playlist follow it exactly as they follow
+  a hit (`candidates_are_one_row_per_release_and_five_at_most`,
+  `choosing_a_match_for_a_track_never_downloaded_is_refused`). The Needs
+  attention list is core's `attention`, over the library rows' `missing`,
+  `unconfirmed` and `departed`
+  (`the_attention_list_holds_every_row_with_a_problem_most_first`).

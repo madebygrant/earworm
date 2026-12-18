@@ -10,6 +10,21 @@
       "Search": 1
     },
     {
+      "Candidates": 1
+    },
+    {
+      "Choose": {
+        "candidate": {
+          "album": "OutRun",
+          "artist": "Kavinsky",
+          "cover": "https://e/outrun.jpg",
+          "isrc": "FRZ031300001",
+          "title": "Nightcall"
+        },
+        "index": 1
+      }
+    },
+    {
       "Open": [
         "/music/Krautrock",
         "01 - a.opus"
@@ -262,6 +277,7 @@
         "shelves": [
           {
             "artist": "Cluster",
+            "departed": 0,
             "files": [
               [
                 "a.opus",
@@ -276,6 +292,7 @@
             "synced": null,
             "title": "Zuckerzeit",
             "tracks": 0,
+            "unconfirmed": 0,
             "url": "u",
             "year": 1974
           }
@@ -362,6 +379,25 @@
         2,
         3
       ]
+    },
+    {
+      "KindGuess": "Album"
+    },
+    {
+      "Candidates": {
+        "index": 1,
+        "rows": {
+          "Ok": [
+            {
+              "album": "OutRun",
+              "artist": "Kavinsky",
+              "cover": "https://e/outrun.jpg",
+              "isrc": "FRZ031300001",
+              "title": "Nightcall"
+            }
+          ]
+        }
+      }
     },
     {
       "Top": {
@@ -501,154 +537,199 @@
   ],
   "statuses": [
     {
+      "desktop": "Waiting",
       "fetched": false,
       "in_hand": false,
       "label": "queued",
       "look": false,
+      "quiet": false,
       "settled": false,
       "slot": "muted",
       "status": "Pending",
-      "tally": null
+      "tally": null,
+      "unconfirmed": false
     },
     {
+      "desktop": "Already have",
       "fetched": true,
       "in_hand": false,
       "label": "on disk",
       "look": false,
+      "quiet": true,
       "settled": true,
       "slot": "muted",
       "status": "Have",
-      "tally": 8
+      "tally": 8,
+      "unconfirmed": false
     },
     {
+      "desktop": "Downloading",
       "fetched": false,
       "in_hand": true,
       "label": "fetching",
       "look": false,
+      "quiet": false,
       "settled": false,
       "slot": "accent",
       "status": "Downloading",
-      "tally": null
+      "tally": null,
+      "unconfirmed": false
     },
     {
+      "desktop": "Downloaded",
       "fetched": true,
       "in_hand": false,
       "label": "fetched",
       "look": false,
+      "quiet": true,
       "settled": false,
       "slot": "accent",
       "status": "Downloaded",
-      "tally": null
+      "tally": null,
+      "unconfirmed": false
     },
     {
+      "desktop": "Tagging",
       "fetched": true,
       "in_hand": true,
       "label": "tagging",
       "look": false,
+      "quiet": false,
       "settled": false,
       "slot": "accent",
       "status": "Tagging",
-      "tally": null
+      "tally": null,
+      "unconfirmed": false
     },
     {
+      "desktop": "Converting",
       "fetched": true,
       "in_hand": true,
       "label": "convert",
       "look": false,
+      "quiet": false,
       "settled": false,
       "slot": "accent",
       "status": "Converting",
-      "tally": null
+      "tally": null,
+      "unconfirmed": false
     },
     {
+      "desktop": "Confirmed",
       "fetched": true,
       "in_hand": false,
       "label": "ok",
       "look": false,
+      "quiet": true,
       "settled": true,
       "slot": "cursor",
       "status": "Ok",
-      "tally": 0
+      "tally": 0,
+      "unconfirmed": false
     },
     {
+      "desktop": "Edited",
       "fetched": true,
       "in_hand": false,
       "label": "manual",
       "look": false,
+      "quiet": true,
       "settled": true,
       "slot": "cursor",
       "status": "Manual",
-      "tally": 1
+      "tally": 1,
+      "unconfirmed": false
     },
     {
+      "desktop": "Unconfirmed",
       "fetched": true,
       "in_hand": false,
       "label": "guessed",
       "look": true,
+      "quiet": false,
       "settled": true,
       "slot": "unsure",
       "status": "Kept",
-      "tally": 2
+      "tally": 2,
+      "unconfirmed": true
     },
     {
+      "desktop": "Unconfirmed",
       "fetched": true,
       "in_hand": false,
       "label": "unsure",
       "look": true,
+      "quiet": false,
       "settled": true,
       "slot": "warn",
       "status": "Weak",
-      "tally": 3
+      "tally": 3,
+      "unconfirmed": true
     },
     {
+      "desktop": "Unconfirmed",
       "fetched": true,
       "in_hand": false,
       "label": "no match",
       "look": true,
+      "quiet": false,
       "settled": true,
       "slot": "unsure",
       "status": "NoMatch",
-      "tally": 4
+      "tally": 4,
+      "unconfirmed": true
     },
     {
+      "desktop": "Download failed",
       "fetched": false,
       "in_hand": false,
       "label": "failed",
       "look": true,
+      "quiet": false,
       "settled": true,
       "slot": "error",
       "status": "Failed",
-      "tally": 5
+      "tally": 5,
+      "unconfirmed": false
     },
     {
+      "desktop": "Left the playlist",
       "fetched": false,
       "in_hand": false,
       "label": "gone",
       "look": false,
+      "quiet": false,
       "settled": true,
       "slot": "muted",
       "status": "Gone",
-      "tally": 6
+      "tally": 6,
+      "unconfirmed": false
     },
     {
+      "desktop": "Not downloaded",
       "fetched": false,
       "in_hand": false,
       "label": "skipped",
       "look": false,
+      "quiet": false,
       "settled": true,
       "slot": "muted",
       "status": "Skipped",
-      "tally": 7
+      "tally": 7,
+      "unconfirmed": false
     },
     {
+      "desktop": "From your files",
       "fetched": true,
       "in_hand": false,
       "label": "local",
       "look": false,
+      "quiet": true,
       "settled": true,
       "slot": "muted",
       "status": "Local",
-      "tally": 9
+      "tally": 9,
+      "unconfirmed": false
     }
   ]
 }

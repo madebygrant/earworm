@@ -10,6 +10,12 @@ export type Status =
 export interface Word {
   status: Status;
   label: string;
+  // The desktop's word, from the glossary in docs/rules/desktop.md.
+  desktop: string;
+  // A tag guess nothing confirmed, counted apart from a failed download.
+  unconfirmed: boolean;
+  // Left unsaid in a track list, which names a state only when it is wrong.
+  quiet: boolean;
   look: boolean;
   settled: boolean;
   fetched: boolean;
@@ -61,6 +67,10 @@ export interface Shelf {
   /** An album's lead artist; null for a playlist. */
   artist: string | null;
   year: number | null;
+  /** Tracks on disk nothing confirmed, from the sidecar. */
+  unconfirmed: number;
+  /** Files the last sync's playlist leaves out: tracks that left the playlist. */
+  departed: number;
 }
 
 export interface Playback {
@@ -76,6 +86,8 @@ export interface PlaylistRow { id: string; label: string; folder: string; file: 
 export interface ArtistRow { name: string; tracks: number; albums: number; starred: boolean; folders: string[] }
 export interface AlbumRow { id: number; title: string; year: number | null; kind: string; have: number; of: number | null; new: boolean; cover: string }
 export interface TopRow { title: string; album: string; have: boolean }
+export interface Candidate { title: string; artist: string; album: string | null; cover: string | null; isrc: string | null }
+export interface Attention { at: number; unconfirmed: number; missing: number; departed: number }
 export interface RelatedRow { name: string; fans: number; tracks: number; picture: string }
 
 export type Escape = "Skip" | "Quit" | "Keep";
@@ -131,6 +143,8 @@ export type Msg =
   | { Discography: { name: string; found: [string, number] | null; rows: Result<AlbumRow[], string> } }
   | { Picture: { name: string; url: string } }
   | { PickHeld: number[] }
+  | { KindGuess: Kind | null }
+  | { Candidates: { index: number; rows: Result<Candidate[], string> } }
   | { Top: { name: string; rows: Result<TopRow[], string> } }
   | { Related: { name: string; rows: Result<RelatedRow[], string> } }
   | { NewReleases: [string, number, string][] }

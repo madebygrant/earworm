@@ -179,6 +179,12 @@ struct Boot {
 struct Word {
     status: Status,
     label: &'static str,
+    /// The desktop's word for it, from the glossary in docs/rules/desktop.md.
+    desktop: &'static str,
+    /// A tag guess nothing confirmed, counted apart from a failed download.
+    unconfirmed: bool,
+    /// Left unsaid in a track list, which names a state only when it is wrong.
+    quiet: bool,
     /// Nothing confirmed it: what the review keeps and `n` walks.
     look: bool,
     settled: bool,
@@ -194,7 +200,7 @@ struct Word {
 fn words() -> Vec<Word> {
     protocol::TALLY
         .iter()
-        .map(|s| Word { status: *s, label: s.label(), look: s.wants_a_look(), settled: s.settled(), fetched: s.fetched(), in_hand: s.in_hand(), tally: s.tally(), slot: earworm_core::theme::status_slot(*s) })
+        .map(|s| Word { status: *s, label: s.label(), desktop: s.desktop_label(), unconfirmed: s.unconfirmed(), quiet: s.quiet(), look: s.wants_a_look(), settled: s.settled(), fetched: s.fetched(), in_hand: s.in_hand(), tally: s.tally(), slot: earworm_core::theme::status_slot(*s) })
         .collect()
 }
 
@@ -623,6 +629,11 @@ fn release_rows(rows: Vec<AlbumRow>, all_kinds: bool) -> Vec<usize> {
 }
 
 #[tauri::command]
+fn attention(library: Vec<Shelf>) -> Vec<view::Attention> {
+    view::attention(&library)
+}
+
+#[tauri::command]
 fn release_split(rows: Vec<AlbumRow>, all_kinds: bool) -> (Vec<usize>, Vec<usize>) {
     view::release_split(&rows, all_kinds)
 }
@@ -704,7 +715,7 @@ fn counts(tracks: Vec<Track>) -> Vec<(Status, usize)> {
 #[tauri::command]
 fn next_kind(only: Option<Kind>) -> (Option<Kind>, &'static str) {
     let next = view::next_kind(only);
-    (next, view::kind_label(next))
+    (next, view::kind_label_desktop(next))
 }
 
 // The settings screen shows every choice at once, so it asks core for the lists the keys walk.
@@ -720,7 +731,7 @@ fn players() -> Vec<(earworm_core::player::Choice, &'static str)> {
 
 #[tauri::command]
 fn next_sort(sort: Sort) -> (Sort, &'static str) {
-    (sort.next(), sort.next().label())
+    (sort.next(), sort.next().desktop_label())
 }
 
 // Debug builds only: the page reports what it drew, so a check can read the window without a screenshot.
@@ -855,7 +866,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start, send, answer, stop, theme_next, cheat, rows, shelf_rows, search, artist_rows,
-            release_rows, release_split, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
+            release_rows, release_split, attention, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
             pick_changes, earned, shown, next_icons, next_player, switch_flag, lead_artist, new_titles, artist_at, next_kind, next_sort, formats, players, probe, tools, latest, acoustid_key, quit,
             enqueue, enqueue_fields, paste_links, unqueue, clear_queue
         ])

@@ -74,6 +74,15 @@ impl Sort {
         }
     }
 
+    /// The desktop's word for the order.
+    pub fn desktop_label(self) -> &'static str {
+        match self {
+            Sort::Name => "Name",
+            Sort::Synced => "Recently updated",
+            Sort::Missing => "Most missing",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Sort::Name => "name",
@@ -101,6 +110,16 @@ pub fn next_kind(only: Option<Kind>) -> Option<Kind> {
         Some(Kind::Album) => Some(Kind::Playlist),
         Some(Kind::Playlist) => Some(Kind::Custom),
         Some(Kind::Custom) => None,
+    }
+}
+
+/// `kind_label` in the desktop's words: its "Everything" covers mixes too, as the filter does.
+pub fn kind_label_desktop(only: Option<Kind>) -> &'static str {
+    match only {
+        None => "Everything",
+        Some(Kind::Album) => "Albums",
+        Some(Kind::Playlist) => "Playlists",
+        Some(Kind::Custom) => "Mixes",
     }
 }
 
@@ -188,6 +207,31 @@ pub fn found_total(library: &[Shelf], only: Option<Kind>) -> usize {
 // On `artists::key`, so the query merges spellings the way the rows were merged: `bjork` finds "Björk".
 pub fn artist_keeps(query: &str, row: &ArtistRow) -> bool {
     keeps_artist(&crate::artists::key(query), row)
+}
+
+/// One library row's problems, for the desktop's Needs attention list.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Attention {
+    /// Its position in the library.
+    pub at: usize,
+    pub unconfirmed: usize,
+    /// Not downloaded on an album or playlist; on a mix, a file that has since gone.
+    pub missing: usize,
+    pub departed: usize,
+}
+
+/// The rows with something to fix, most first, then by name. One list for every kind of problem, so a
+/// person sees all of what needs them in one place rather than as badges on tiles.
+pub fn attention(library: &[Shelf]) -> Vec<Attention> {
+    let mut rows: Vec<Attention> = library
+        .iter()
+        .enumerate()
+        .map(|(at, s)| Attention { at, unconfirmed: s.unconfirmed, missing: s.missing, departed: s.departed })
+        .filter(|a| a.unconfirmed + a.missing + a.departed > 0)
+        .collect();
+    let total = |a: &Attention| a.unconfirmed + a.missing + a.departed;
+    rows.sort_by(|a, b| total(b).cmp(&total(a)).then_with(|| library[a.at].name.cmp(&library[b.at].name)));
+    rows
 }
 
 /// Positions in `rows` the artist query keeps, in order.
@@ -543,6 +587,16 @@ mod tests {
         assert_eq!(artist_rows(&rows, "", false), vec![0, 1, 2]);
         assert!(artist_keeps("BJÖRK", &rows[0]));
         assert!(!artist_keeps("zzz", &rows[1]));
+    }
+
+    // Every problem in one list, the row with most to fix first, and a row with nothing left out.
+    #[test]
+    fn the_attention_list_holds_every_row_with_a_problem_most_first() {
+        let row = |name: &str, unconfirmed, missing, departed| Shelf { unconfirmed, missing, departed, ..stocked(name, &[]) };
+        let library = vec![row("Calm", 0, 0, 0), row("Drive", 4, 0, 0), row("Dune", 0, 0, 2), row("Anvil", 1, 1, 0), row("Bloom", 0, 2, 0)];
+        let order: Vec<(usize, usize)> = attention(&library).iter().map(|a| (a.at, a.unconfirmed + a.missing + a.departed)).collect();
+        assert_eq!(order, vec![(1, 4), (3, 2), (4, 2), (2, 2)]);
+        assert_eq!(attention(&library)[1], Attention { at: 3, unconfirmed: 1, missing: 1, departed: 0 });
     }
 
     #[test]

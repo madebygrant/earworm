@@ -301,14 +301,23 @@ fn score_of(result: &Value) -> f64 {
 }
 
 pub fn deezer(artist: &str, title: &str) -> Option<Match> {
-    let query = format!("{artist} {title}");
+    deezer_hits(&format!("{artist} {title}"), 1).into_iter().next()
+}
+
+/// Deezer's best `limit` tracks for a free-text query, in its order.
+pub fn deezer_hits(query: &str, limit: usize) -> Vec<Match> {
     let query = query.trim();
     if query.is_empty() {
-        return None;
+        return Vec::new();
     }
     DEEZER_RATE.wait();
-    let data = get_json(&format!("{DEEZER_URL}?q={}&limit=1", encode(query)));
-    let hit = data?.get("data")?.as_array()?.first()?.clone();
+    let Some(data) = get_json(&format!("{DEEZER_URL}?q={}&limit={limit}", encode(query))) else {
+        return Vec::new();
+    };
+    data.get("data").and_then(Value::as_array).map(|hits| hits.iter().filter_map(deezer_match).collect()).unwrap_or_default()
+}
+
+fn deezer_match(hit: &Value) -> Option<Match> {
     Some(Match {
         title: hit.get("title")?.as_str()?.to_string(),
         artist: hit

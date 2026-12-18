@@ -4,7 +4,7 @@ import { ago, shelfArt } from "./wall";
 
 const shelf = (over: Partial<Shelf>): Shelf => ({
   path: "/m/Krautrock", name: "Krautrock", url: "https://y/p", tracks: 0, missing: 0, synced: null,
-  files: [], playlist: null, kind: "Playlist", title: "Krautrock", artist: null, year: null, ...over,
+  files: [], playlist: null, kind: "Playlist", title: "Krautrock", artist: null, year: null, unconfirmed: 0, departed: 0, ...over,
 });
 const files = (n: number, gone: number[] = []): [string, boolean][] => Array.from({ length: n }, (_, i) => [`${i + 1} - t.opus`, !gone.includes(i)]);
 

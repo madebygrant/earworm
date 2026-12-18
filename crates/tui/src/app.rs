@@ -348,6 +348,8 @@ pub struct App {
     /// `Msg::Folder`, since the UI only ever sees a track's path by chance.
     pub folder: Option<PathBuf>,
     pub playback: Playback,
+    /// A `Msg::Player` has come in. Until then `playback` is the default, which says nothing can play.
+    pub polled: bool,
     /// The custom list last played from here and the folders it draws on; see `Playback::list_on_air`.
     pub on_air: Option<(String, Vec<PathBuf>)>,
     pub tracks: Vec<Track>,
@@ -526,6 +528,7 @@ impl App {
             playlist: String::new(),
             folder: None,
             playback: Playback::default(),
+            polled: false,
             on_air: None,
             tracks: Vec::new(),
             logs: Vec::new(),
@@ -786,6 +789,7 @@ impl App {
             Msg::OnAir(list) => self.on_air = list,
             Msg::Player(now) => {
                 self.playback = now;
+                self.polled = true;
                 self.recheck = true;
             }
             Msg::Tracks(t) => {
@@ -869,6 +873,8 @@ impl App {
             Msg::FoundUnmark => self.found_marks.clear(),
             // The terminal draws no pictures.
             Msg::Picture { .. } => {}
+            // The desktop's paste sheet and review: the terminal says the kind after the run and has `T`.
+            Msg::KindGuess(_) | Msg::Candidates { .. } => {}
             Msg::Discography { name, found, rows } => {
                 if self.page.name == name {
                     self.page.found = found;

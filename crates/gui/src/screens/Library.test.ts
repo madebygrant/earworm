@@ -36,7 +36,7 @@ globalThis.CSS ??= { escape: (s: string) => s } as typeof CSS;
 
 const album: Shelf = {
   path: "/music/Neu!", name: "Neu!", url: "https://example.com/list", tracks: 1, missing: 0, synced: null,
-  files: [["01 - Hallogallo.opus", true]], playlist: null, kind: "Album", title: "Neu!", artist: "Neu!", year: 1972,
+  files: [["01 - Hallogallo.opus", true]], playlist: null, kind: "Album", title: "Neu!", artist: "Neu!", year: 1972, unconfirmed: 0, departed: 0,
 };
 
 afterEach(() => void (sent.length = 0));

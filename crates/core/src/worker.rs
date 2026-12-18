@@ -644,7 +644,8 @@ pub fn shelves(dir: &Path) -> Vec<(Shelf, manifest::Sidecar)> {
                 return None;
             }
             // One stat per entry, feeding both the count and the preview.
-            let files: Vec<(String, bool)> = contents(&path, &sidecar)
+            let held = contents(&path, &sidecar);
+            let files: Vec<(String, bool)> = held
                 .iter()
                 .map(|(_, f)| {
                     let name = f.file_name().unwrap_or_default().to_string_lossy().into();
@@ -671,7 +672,18 @@ pub fn shelves(dir: &Path) -> Vec<(Shelf, manifest::Sidecar)> {
                 .flatten()
                 .and_then(|(file, _)| tag::heading_cached(&path.join(file)));
             let (title, artist, year) = heading(&name, kind, first);
+            // A departed file is not counted as a guess: opening the folder shows it as left the playlist.
+            let gone = if sidecar.url.is_some() { departures(&path, &held) } else { HashSet::new() };
+            let unconfirmed = sidecar
+                .unsure
+                .iter()
+                .filter(|(id, how)| unsure_status(how).is_some() && !gone.contains(id))
+                .filter(|(id, _)| held.iter().any(|(known, f)| known == id && f.is_file()))
+                .count();
+            let departed = gone.len();
             let shelf = Shelf {
+                unconfirmed,
+                departed,
                 title,
                 artist,
                 year,
@@ -888,8 +900,9 @@ fn open_shelf(
            never in. In a folder with no URL every id is local and every file
            is genuinely part of it, which is why the URL is half the test. */
         let own = manifest::is_local(&id) && shelf.url.is_some();
+        let unsure = unsure_in(&sidecar, &id);
         let mut track = Track::new(index, id, name, file.clone());
-        track.status = if own { Status::Local } else { Status::Have };
+        track.status = if own { Status::Local } else { unsure.unwrap_or(Status::Have) };
         track.source = if own { "not in playlist" } else { "on disk" }.into();
         track.listed = !own;
         if let Ok(info) = tag::read(&file) {
@@ -1020,6 +1033,20 @@ fn mark_departed(folder: &Path, tracks: &mut [Track]) {
         track.listed = false;
         track.source = "not in playlist".into();
     }
+}
+
+/// The ids of files on disk the last `.m3u8` leaves out, as `mark_departed` would call them, for the library row.
+// The same guards: a local file is left out on purpose, and a playlist file naming nothing here is not believed.
+fn departures(folder: &Path, held: &[(String, PathBuf)]) -> HashSet<String> {
+    let Some(names) = last_playlist(folder) else {
+        return HashSet::new();
+    };
+    let stems: HashSet<String> = names.iter().map(|name| stem_of(Path::new(name))).collect();
+    let here: Vec<&(String, PathBuf)> = held.iter().filter(|(_, f)| f.is_file()).collect();
+    if !here.iter().any(|(_, f)| stems.contains(&stem_of(f))) {
+        return HashSet::new();
+    }
+    here.iter().filter(|(id, f)| !manifest::is_local(id) && !stems.contains(&stem_of(f))).map(|(id, _)| id.clone()).collect()
 }
 
 /* Composed, because `write_playlist` writes decomposed entries and the files
@@ -1231,12 +1258,14 @@ fn pipeline(
         }
         None => HashMap::new(),
     };
+    // Before the tracks, so a front end can say what the link is from the first frame it lists them.
+    let _ = tx.send(Msg::KindGuess(kind.map(|(kind, _)| kind)));
     let _ = tx.send(Msg::Tracks(tracks.clone()));
 
     // Held on to, because `to_bring` has to honour the same answer.
     let picked = pass.gate.then(|| ask_which(tx, tracks, &pass.owned)).flatten();
     // After the gate, so a track nobody picked is not copied either.
-    let copied = copy_known(cfg, tx, tracks, &known);
+    let (copied, guesses) = copy_known(cfg, tx, tracks, &known);
 
     let have = tracks.iter().filter(|t| t.status == Status::Have).count();
     let _ = tx.send(Msg::Stage(format!(
@@ -1296,6 +1325,7 @@ fn pipeline(
         ..CoverState::default()
     };
     let extras = tag_tracks(cfg, tx, cancel, tracks, &playlist, &asker, &mut cover, None);
+    recall_guesses(tx, tracks, &guesses);
     if album && cfg.loudness && !cancel.load(Ordering::SeqCst) {
         album_loudness(tx, tracks);
     }
@@ -1587,7 +1617,7 @@ fn fetch_split(
                    that this folder was split: stopped half way, the next sync
                    still finds it, resumes from the full file and does not
                    call the video whole with chapter files lying beside it. */
-                write_manifest(cfg, tracks, false);
+                let _ = write_manifest(cfg, tracks, false);
                 if let Some(folder) = full.parent() {
                     let _ = manifest::set_chapter(folder, &tracks[i].id, chapter.start, chapter.end);
                 }
@@ -1956,9 +1986,12 @@ pub(crate) fn resolve_entries(others: &Others, root: &Path, entries: &[playlists
 // A copy and not a hardlink, so editing a tag in one folder leaves the other alone. Named after the
 // source, which has the name its lookup gave it, with this playlist's number in front: a `Have` track
 // is never renamed. Through a scratch name, so a killed copy is not a truncated file the scan trusts.
-fn copy_known(cfg: &Config, tx: &Sender<Msg>, tracks: &mut [Track], known: &HashMap<String, Held>) -> usize {
+/// Copies what other folders hold, and returns how many it copied and the guesses those copies carry.
+// The source's verdict travels with its file: the tags are the same guess, wherever the file now sits.
+fn copy_known(cfg: &Config, tx: &Sender<Msg>, tracks: &mut [Track], known: &HashMap<String, Held>) -> (usize, HashMap<usize, Status>) {
+    let mut guesses = HashMap::new();
     let Some(folder) = folder_of(tracks) else {
-        return 0;
+        return (0, guesses);
     };
     let mut copied = 0;
     // A row the gate left out is not copied, so its "copy from" would describe something that will not happen.
@@ -1994,6 +2027,9 @@ fn copy_known(cfg: &Config, tx: &Sender<Msg>, tracks: &mut [Track], known: &Hash
             unmark(tx, track);
             continue;
         }
+        if let Some(guess) = held.file.parent().and_then(|from| unsure_in(&manifest::load(from), &track.id)) {
+            guesses.insert(track.index, guess);
+        }
         track.path = Some(dest.clone());
         track.status = Status::Have;
         track.source = "copied".into();
@@ -2016,9 +2052,9 @@ fn copy_known(cfg: &Config, tx: &Sender<Msg>, tracks: &mut [Track], known: &Hash
     // Recorded now and not at the end of the pass: quit during the download and an unrecorded copy is a file
     // the next scan does not know, so the track downloads again beside it.
     if copied > 0 {
-        write_manifest(cfg, tracks, false);
+        let _ = write_manifest(cfg, tracks, false);
     }
-    copied
+    (copied, guesses)
 }
 
 // The whole title and what follows the last ` - `, since one side often has the artist and the other not.
@@ -3582,6 +3618,14 @@ fn serve(
                 report(tx, search(cfg, tx, tracks, &asker, &mut held, index));
                 None
             }
+            Cmd::Candidates(index) => {
+                candidates(tx, tracks, index);
+                None
+            }
+            Cmd::Choose { index, candidate } => {
+                report(tx, choose(cfg, tx, tracks, &asker, &mut held, index, candidate));
+                None
+            }
             Cmd::Retry => {
                 report(tx, retry(cfg, tx, tracks, cancel, &asker));
                 None
@@ -3840,7 +3884,7 @@ enum IndexUse {
 fn index_use(cmd: &Cmd) -> IndexUse {
     match cmd {
         // Thumbnails read covers and change no tags, so the index they would drop is still right.
-        Cmd::Artists | Cmd::Star(_) | Cmd::Discography(_) | Cmd::Pictures(_) | Cmd::Top(_) | Cmd::Related(_) | Cmd::Thumbs(_) => IndexUse::Keep,
+        Cmd::Artists | Cmd::Star(_) | Cmd::Discography(_) | Cmd::Pictures(_) | Cmd::Candidates(_) | Cmd::Top(_) | Cmd::Related(_) | Cmd::Thumbs(_) => IndexUse::Keep,
         Cmd::GetAlbum { .. } | Cmd::GetTop { .. } => IndexUse::DropAfter,
         _ => IndexUse::Drop,
     }
@@ -4550,6 +4594,74 @@ fn search(
         )));
         return Ok(());
     };
+    write_match(cfg, tx, tracks, asker, held, pos, m)
+}
+
+/// Deezer's matches for one track, by its current artist and title, or by the video's title when the tags
+/// say nothing. Writes nothing: the desktop's review shows them and `Cmd::Choose` writes the one picked.
+fn candidates(tx: &Sender<Msg>, tracks: &[Track], index: usize) {
+    let Some(track) = tracks.iter().find(|t| t.index == index) else {
+        return;
+    };
+    let query = if track.artist.is_empty() && track.title.is_empty() { track.was.clone() } else { format!("{} {}", track.artist, track.title) };
+    let _ = tx.send(Msg::Stage(format!("asking Deezer about {}", query.trim())));
+    let rows = candidate_rows(lookup::deezer_hits(&query, 8));
+    let rows = if rows.is_empty() { Err(format!("Deezer has nothing for {}", query.trim())) } else { Ok(rows) };
+    let _ = tx.send(Msg::Candidates { index, rows });
+}
+
+// One row per release of a song: Deezer lists a track once per album it is on, and the review asks which
+// recording, so two rows alike in all three would be one choice offered twice.
+fn candidate_rows(hits: Vec<lookup::Match>) -> Vec<crate::protocol::Candidate> {
+    let mut seen = HashSet::new();
+    hits.into_iter()
+        .filter(|m| seen.insert((m.title.to_lowercase(), m.artist.to_lowercase(), m.album.clone().unwrap_or_default().to_lowercase())))
+        .take(5)
+        .map(|m| crate::protocol::Candidate { title: m.title, artist: m.artist, album: m.album, cover: m.cover_url, isrc: m.isrc })
+        .collect()
+}
+
+/// Writes a match the person chose into a track, as `search` writes its own.
+fn choose(
+    cfg: &Config,
+    tx: &Sender<Msg>,
+    tracks: &mut [Track],
+    asker: &Asker,
+    held: &mut Option<Undo>,
+    index: usize,
+    candidate: crate::protocol::Candidate,
+) -> Result<()> {
+    let Some(pos) = tracks.iter().position(|t| t.index == index) else {
+        return Ok(());
+    };
+    if !tracks[pos].path.as_deref().is_some_and(Path::is_file) {
+        bail!("track {index} was never downloaded  ·  r retries the failures");
+    }
+    let m = lookup::Match {
+        title: candidate.title,
+        artist: candidate.artist,
+        album: candidate.album,
+        mbid: None,
+        cover_url: candidate.cover,
+        score: None,
+        isrc: candidate.isrc,
+        source: "your choice",
+    };
+    write_match(cfg, tx, tracks, asker, held, pos, m)
+}
+
+/// A match written into one track like a run's: the tags, the art, then the row, the filename and the playlist.
+fn write_match(
+    cfg: &Config,
+    tx: &Sender<Msg>,
+    tracks: &mut [Track],
+    asker: &Asker,
+    held: &mut Option<Undo>,
+    pos: usize,
+    m: lookup::Match,
+) -> Result<()> {
+    let index = tracks[pos].index;
+    let path = tracks[pos].path.clone().context("track has no file")?;
     /* The folder image went with the pass: the hit still gets embedded, and
        no new file is left behind. */
     /* One track, so there is no sleeve to share, and `written` keeps this
@@ -5187,7 +5299,10 @@ fn clean(text: &str) -> String {
    earworm downloaded, whose sidecar is no news at all. */
 fn save_manifest(cfg: &Config, tx: &Sender<Msg>, tracks: &[Track]) {
     let fresh = folder_of(tracks).filter(|f| !manifest::path(f).is_file());
-    write_manifest(cfg, tracks, false);
+    // An edit that settles a guess changes the library's counts, which are otherwise sent only after a run.
+    if write_manifest(cfg, tracks, false) {
+        let _ = tx.send(Msg::Library { shelves: library_all(&cfg.dir), show: false });
+    }
     if let Some(folder) = fresh.filter(|_| cfg.url.is_empty()) {
         let name = folder.file_name().unwrap_or_default().to_string_lossy();
         let _ = tx.send(Msg::Flash(format!(
@@ -5199,13 +5314,16 @@ fn save_manifest(cfg: &Config, tx: &Sender<Msg>, tracks: &[Track]) {
 /// For a pass that actually met the playlist, so the library can say how long
 /// ago that was. An edit uses `save_manifest` and leaves the time alone.
 fn sync_manifest(cfg: &Config, tracks: &[Track]) {
-    write_manifest(cfg, tracks, true);
+    let _ = write_manifest(cfg, tracks, true);
 }
 
-fn write_manifest(cfg: &Config, tracks: &[Track], synced: bool) {
+/// Returns whether the record of guesses changed, which is what the library's counts read.
+fn write_manifest(cfg: &Config, tracks: &[Track], synced: bool) -> bool {
     let Some(folder) = folder_of(tracks) else {
-        return;
+        return false;
     };
+    let before = manifest::load(&folder).unsure;
+    let unsure = unsure_of(tracks, before.clone());
     /* Keyed on the file, not on `listed`: dropping a departed track here
        forgets it, and a video that comes back to the playlist would download
        again beside the copy already on disk. */
@@ -5263,6 +5381,62 @@ fn write_manifest(cfg: &Config, tracks: &[Track], synced: bool) {
     };
     // After the entries, which are what say which ids still have a line.
     let _ = manifest::set_isrcs(&folder, &found);
+    let _ = manifest::set_unsure(&folder, unsure);
+    manifest::load(&folder).unsure != before
+}
+
+/// The guess a sidecar records for one track, if it records one.
+fn unsure_in(sidecar: &manifest::Sidecar, id: &str) -> Option<Status> {
+    sidecar.unsure.iter().find(|(known, _)| known == id).and_then(|(_, how)| unsure_status(how))
+}
+
+/// Puts back the guesses a pass did not look at again. A resync reads every file already here as `Have`, and a
+/// copy arrives as `Have`, so without this the run would show an earlier guess as settled and the finish menu
+/// would not offer to review it. After `tag_tracks`, whose `Have` branch reads the tags and identifies nothing.
+fn recall_guesses(tx: &Sender<Msg>, tracks: &mut [Track], copied: &HashMap<usize, Status>) {
+    let Some(folder) = folder_of(tracks) else {
+        return;
+    };
+    let sidecar = manifest::load(&folder);
+    for track in tracks.iter_mut().filter(|t| t.status == Status::Have) {
+        let Some(guess) = copied.get(&track.index).copied().or_else(|| unsure_in(&sidecar, &track.id)) else {
+            continue;
+        };
+        track.status = guess;
+        let _ = tx.send(Msg::Update { index: track.index, status: guess, source: None, note: None, name: None });
+    }
+}
+
+/// How a track nothing confirmed is spelt in the sidecar's `#unsure` lines.
+fn unsure_word(status: Status) -> Option<&'static str> {
+    match status {
+        Status::Kept => Some("kept"),
+        Status::Weak => Some("weak"),
+        Status::NoMatch => Some("nomatch"),
+        _ => None,
+    }
+}
+
+fn unsure_status(word: &str) -> Option<Status> {
+    [Status::Kept, Status::Weak, Status::NoMatch].into_iter().find(|s| unsure_word(*s) == Some(word))
+}
+
+/// The `#unsure` lines after this pass. A guess made now is recorded, and a lookup that confirmed a track
+/// (`Ok`), a person who typed it (`Manual`) or its leaving the playlist (`Gone`) clears it. Anything else kept the verdict the sidecar holds:
+/// a resync reads a file already here as `Have` and does not look it up again.
+fn unsure_of(tracks: &[Track], before: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut after: Vec<(String, String)> = before
+        .into_iter()
+        // A departed track is no longer reviewed: it keeps its tags, and the playlist it was a guess for has moved on.
+        .filter(|(id, _)| !tracks.iter().any(|t| t.id == *id && matches!(t.status, Status::Ok | Status::Manual | Status::Gone)))
+        .filter(|(id, _)| !tracks.iter().any(|t| t.id == *id && unsure_word(t.status).is_some()))
+        .collect();
+    for track in tracks.iter().filter(|t| t.path.as_deref().is_some_and(Path::is_file)) {
+        if let Some(how) = unsure_word(track.status) {
+            after.push((track.id.clone(), how.to_string()));
+        }
+    }
+    after
 }
 
 fn folder_of(tracks: &[Track]) -> Option<PathBuf> {
@@ -5816,6 +5990,105 @@ pub mod tests {
         open_shelf(&mut cfg, &channel().0, &mut tracks, &shelf).unwrap();
         assert_eq!(cfg.folder.as_deref(), Some("Evenings"));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // A guess stays a guess until a lookup confirms it or someone types it: a resync reads the file as
+    // `Have` and must not wipe the record, and a folder opened later shows the guess and counts it.
+    #[test]
+    fn an_unconfirmed_track_is_remembered_until_confirmed_and_shows_when_reopened() {
+        let root = scratch("unsure");
+        let folder = root.join("Drive");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut tracks = playlist_of(&folder, &[("a", "01 - A.opus"), ("b", "02 - B.opus"), ("c", "03 - C.opus")]);
+        tracks[0].status = Status::Weak;
+        tracks[1].status = Status::NoMatch;
+        tracks[2].status = Status::Ok;
+        let mut cfg = config(true);
+        cfg.dir = root.clone();
+        cfg.url = "https://example.com".into();
+        sync_manifest(&cfg, &tracks);
+        assert_eq!(manifest::load(&folder).unsure.len(), 2);
+
+        // The resync: nothing looked up again, so both verdicts stand.
+        for t in &mut tracks {
+            t.status = Status::Have;
+        }
+        sync_manifest(&cfg, &tracks);
+        let row = |root: &Path| library(root).into_iter().find(|s| s.name == "Drive").unwrap();
+        assert_eq!(row(&root).unconfirmed, 2, "a resync forgot the guesses");
+
+        let mut opened = Vec::new();
+        open_shelf(&mut cfg, &channel().0, &mut opened, &row(&root)).unwrap();
+        let statuses: Vec<Status> = opened.iter().map(|t| t.status).collect();
+        assert_eq!(statuses, [Status::Weak, Status::NoMatch, Status::Have]);
+
+        // A resync's run puts the guesses back on the rows it read as `Have`, so the run shows them too.
+        let (tx, rx) = channel();
+        recall_guesses(&tx, &mut tracks, &HashMap::new());
+        let statuses: Vec<Status> = tracks.iter().map(|t| t.status).collect();
+        assert_eq!(statuses, [Status::Weak, Status::NoMatch, Status::Have]);
+        assert_eq!(rx.try_iter().filter(|m| matches!(m, Msg::Update { .. })).count(), 2);
+
+        // An edit confirms one; the other is still a guess, and the library is told at once.
+        opened[0].status = Status::Manual;
+        let (tx, rx) = channel();
+        save_manifest(&cfg, &tx, &opened);
+        assert!(rx.try_iter().any(|m| matches!(m, Msg::Library { show: false, .. })), "the library kept the old count");
+        assert_eq!(row(&root).unconfirmed, 1);
+        assert_eq!(manifest::load(&folder).unsure, vec![("b".to_string(), "nomatch".to_string())]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // A guess whose track has left the playlist is counted as departed, not as a guess, and clears once
+    // the departure is written.
+    #[test]
+    fn a_departed_guess_is_counted_once_and_clears() {
+        let root = scratch("unsuregone");
+        let folder = root.join("Drive");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut tracks = playlist_of(&folder, &[("a", "01 - A.opus"), ("b", "02 - B.opus")]);
+        tracks[1].status = Status::Weak;
+        let mut cfg = config(true);
+        cfg.dir = root.clone();
+        cfg.url = "https://example.com".into();
+        sync_manifest(&cfg, &tracks);
+        std::fs::write(folder.join("Drive.m3u8"), "#EXTM3U\n01 - A.opus\n").unwrap();
+        let row = library(&root).into_iter().find(|s| s.name == "Drive").unwrap();
+        assert_eq!((row.unconfirmed, row.departed), (0, 1));
+
+        tracks[1].status = Status::Gone;
+        save_manifest(&cfg, &channel().0, &tracks);
+        assert!(manifest::load(&folder).unsure.is_empty(), "a departed track kept its guess");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // Deezer lists a song once per album it is on; the review offers each release once, five at most.
+    #[test]
+    fn candidates_are_one_row_per_release_and_five_at_most() {
+        let hit = |title: &str, album: &str| lookup::Match {
+            title: title.into(),
+            artist: "Kavinsky".into(),
+            album: Some(album.into()),
+            mbid: None,
+            cover_url: None,
+            score: None,
+            isrc: None,
+            source: "deezer",
+        };
+        let hits = vec![hit("Nightcall", "OutRun"), hit("NIGHTCALL", "outrun"), hit("Nightcall", "Drive"), hit("A", "1"), hit("B", "2"), hit("C", "3"), hit("D", "4")];
+        let rows = candidate_rows(hits);
+        let albums: Vec<&str> = rows.iter().map(|c| c.album.as_deref().unwrap()).collect();
+        assert_eq!(albums, ["OutRun", "Drive", "1", "2", "3"]);
+    }
+
+    #[test]
+    fn choosing_a_match_for_a_track_never_downloaded_is_refused() {
+        let mut tracks = vec![Track::new(4, "v".into(), "V".into(), PathBuf::from("/nonexistent/04 - V.opus"))];
+        let candidate = crate::protocol::Candidate { title: "T".into(), artist: "A".into(), album: None, cover: None, isrc: None };
+        let (tx, _rx) = channel();
+        let asker = Asker { tx: tx.clone(), enabled: false };
+        let err = choose(&config(true), &tx, &mut tracks, &asker, &mut None, 4, candidate).unwrap_err();
+        assert!(err.to_string().contains("never downloaded"), "{err}");
     }
 
     /* A name that is a path is a move, and one starting with a dot is a
@@ -11738,6 +12011,23 @@ mod duplicate_tests {
         Track::new(index, id.into(), name.into(), folder.join(format!("{index:02} - {name}.opus")))
     }
 
+    // The same file is the same guess wherever it sits, so a copy of a guess arrives as one.
+    #[test]
+    fn a_copied_guess_arrives_as_a_guess() {
+        let dir = library_dir("copyguess");
+        let a = folder_with(&dir, "A", "vid1", "01 - Artist - Song.opus");
+        manifest::set_unsure(&a, vec![("vid1".into(), "weak".into())]).unwrap();
+        let b = dir.join("B");
+        let mut tracks = vec![pending(3, "vid1", "Raw Title", &b)];
+        let known = index_for(&dir, &b, &HashSet::from(["vid1"]));
+        let (tx, _rx) = channel();
+        let (copied, guesses) = copy_known(&cfg_for(&dir), &tx, &mut tracks, &known);
+        assert_eq!((copied, guesses.get(&3).copied()), (1, Some(Status::Weak)));
+        recall_guesses(&tx, &mut tracks, &guesses);
+        assert_eq!(tracks[0].status, Status::Weak, "the copy arrived as settled");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     // The path short of the scan: index, copy under this playlist's number, then the archive names the id.
     #[test]
     fn a_video_another_folder_holds_is_copied_and_the_archive_skips_it() {
@@ -11748,7 +12038,7 @@ mod duplicate_tests {
 
         let known = index_for(&dir, &b, &HashSet::from(["vid1"]));
         let (tx, _rx) = channel();
-        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known), 1);
+        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known).0, 1);
 
         let path = tracks[0].path.clone().unwrap();
         assert_eq!(path, b.join("03 - Artist - Song.opus"));
@@ -11798,7 +12088,7 @@ mod duplicate_tests {
         let mut tracks = vec![pending(3, "vid1", "Raw Title", &b)];
         let known = index_for(&dir, &b, &HashSet::from(["vid1"]));
         let (tx, _rx) = channel();
-        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known), 1);
+        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known).0, 1);
         let held: Vec<(String, PathBuf)> = manifest::entries(&b);
         assert_eq!(held.len(), 1, "the copy is on disk and nothing names it: {held:?}");
         assert_eq!(held[0].0, "vid1");
@@ -11816,7 +12106,7 @@ mod duplicate_tests {
         let mut tracks = vec![pending(2, "vid1", "Song", &b)];
         let known = index_for(&dir, &b, &HashSet::from(["vid1"]));
         let (tx, _rx) = channel();
-        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known), 0);
+        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known).0, 0);
         assert_eq!(tracks[0].status, Status::Pending);
         assert_eq!(std::fs::read_to_string(b.join("02 - Song.opus")).unwrap(), "somebody else's");
         std::fs::remove_dir_all(&dir).unwrap();
@@ -12071,7 +12361,7 @@ mod duplicate_tests {
         let known = index_for(&dir, &b, &HashSet::from(["vid1"]));
         mark_twins(&mut tracks, &known, &[], &b);
         let (tx, rx) = channel();
-        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known), 0);
+        assert_eq!(copy_known(&cfg_for(&dir), &tx, &mut tracks, &known).0, 0);
         assert_eq!(tracks[0].twin, None, "it still says it was copied");
         assert!(rx.try_iter().any(|m| matches!(m, Msg::Twin { twin: None, .. })));
         std::fs::remove_dir_all(&dir).unwrap();
