@@ -381,3 +381,37 @@
   cursor is clamped to the rows there are, since the worker takes links
   while the screen is up (`the queue's keys stand aside for a pick gate`,
   `x takes the last row after the queue shrank under the cursor`).
+- **The desktop says what you see, not what earworm does.** Its words were
+  the terminal's: "every folder", "on disk", "tags read from the file",
+  "sync asks for its link", "needs a look". Each described the machinery,
+  so a person had to learn earworm's model before they could read a screen.
+  The desktop's words still come from core, as every word does under the
+  first rule: core sends a desktop label beside each terminal one (the
+  status table in `start`'s reply, `kind_label`, `Sort`), so the page keeps
+  no copy and the terminal keeps its own. `STATUS_WIDTH` is the terminal's
+  column and does not bound a desktop label. The desktop says:
+
+  | Today | Say instead |
+  |---|---|
+  | folder, for an album in the library | album |
+  | folder, for a playlist | playlist |
+  | folder with no kind and no link | From your files |
+  | custom playlist | mix |
+  | every folder (the kind filter's all) | Everything |
+  | Sync, on something with a link | Check for new tracks |
+  | Sync, on something with no link | Link to YouTube… |
+  | Needs a look, for a tag guess (Kept, Weak, NoMatch) | Unconfirmed |
+  | Failed | Download failed |
+  | Gone, departed | Left the playlist |
+  | missing, a track never fetched | Not downloaded |
+  | missing, a file that has since gone (a mix entry, a deleted file) | File not found |
+  | on disk, found, copied, in a track list | nothing: a track's state shows only when it is wrong |
+  | on disk, Have, at the pick gate | Already have |
+  | Add playlist | Add from YouTube |
+
+  "Unconfirmed" never counts a failed download, which has no file to
+  confirm, so a count of tracks to review and a count of failures are two
+  numbers. "Folder" stays for the place on disk (Show folder, Show in
+  Finder). Nothing pins the wording in a test, since a test that bans words
+  would also ban them where they are right, so the wave review checks it;
+  the labels' source is pinned where wave 2 adds them.
