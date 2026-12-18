@@ -2,7 +2,7 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import type { Shelf, Status, Track } from "../lib/protocol";
   import { answerPick, app } from "../lib/store.svelte";
-  import { label, names, short, tone, ui, word } from "../lib/ui.svelte";
+  import { label, names, REVEAL, short, tone, ui, word } from "../lib/ui.svelte";
   import { clock } from "../lib/run";
   import { ago, shelfArt } from "../lib/wall";
   import { artistSelected, canGet, complete, customRow, foundAt, relatedRows, releaseSelected, screens, topRows } from "../lib/screens.svelte";
@@ -76,7 +76,7 @@
   // Open first; a custom playlist has nothing upstream to sync and no folder of its own to show.
   function shelfActs(s: Shelf): Act[] {
     const play: Act[] = m.playback.playable ? [{ key: "p", icon: "play", word: "Play" }] : [];
-    const folder: Act[] = s.kind === "Custom" ? [] : [{ key: "S", icon: "run", word: "Sync" }, { key: "O", icon: "folder", word: "Show in Finder" }];
+    const folder: Act[] = s.kind === "Custom" ? [] : [{ key: "S", icon: "run", word: "Sync" }, { key: "O", icon: "folder", word: REVEAL }];
     const open = s.kind === "Album" ? "Open album" : "Open";
     return [{ key: "Enter", icon: "open", word: open }, ...play, ...folder, { key: "E", icon: "m3u8", word: "Export" }];
   }

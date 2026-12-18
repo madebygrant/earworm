@@ -123,6 +123,23 @@ pub fn heading(path: &Path) -> Result<Heading> {
     })
 }
 
+/// `heading`, kept per file and read again only once the file changes.
+// Every library listing asks it of each album; a stat is far cheaper than a parse on a slow disk or a share.
+pub fn heading_cached(path: &Path) -> Option<Heading> {
+    type Seen = std::collections::HashMap<PathBuf, (std::time::SystemTime, u64, Heading)>;
+    static SEEN: std::sync::LazyLock<std::sync::Mutex<Seen>> = std::sync::LazyLock::new(Default::default);
+    let meta = std::fs::metadata(path).ok()?;
+    let stamp = (meta.modified().ok()?, meta.len());
+    if let Some((at, len, known)) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(path)
+        && (*at, *len) == stamp
+    {
+        return Some(known.clone());
+    }
+    let read = heading(path).ok()?;
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), (stamp.0, stamp.1, read.clone()));
+    Some(read)
+}
+
 /// Artist, title and album only, without the cover art or the audio properties `read` also parses.
 // The artist index reads every file in the library, and an embedded cover is most of each read.
 pub fn brief(path: &Path) -> Result<(String, String, String)> {
@@ -1836,11 +1853,14 @@ mod tests {
         }
         set_fields(&track, &Fields { artist: "Spice Girls".into(), title: "Wannabe".into(), album: "Now 35".into(), year: Some(1996) }).unwrap();
         assert_eq!(heading(&track).unwrap(), Heading { artist: "Spice Girls".into(), album: "Now 35".into(), year: Some(1996) });
+        assert_eq!(heading_cached(&track).unwrap().artist, "Spice Girls");
         with_tag(&track, |tag| {
             tag.insert_text(ItemKey::AlbumArtist, "Various Artists".into());
         })
         .unwrap();
         assert_eq!(heading(&track).unwrap().artist, "Various Artists");
+        // The cached read sees the write, or a renamed album would keep its old title on the wall.
+        assert_eq!(heading_cached(&track).unwrap().artist, "Various Artists");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

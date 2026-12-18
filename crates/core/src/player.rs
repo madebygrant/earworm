@@ -65,7 +65,7 @@ impl Choice {
     pub fn ready(self) -> bool {
         match self {
             Choice::Cliamp => running(),
-            Choice::System => opener().is_some(),
+            Choice::System => can_open(),
         }
     }
 
@@ -79,7 +79,7 @@ impl Choice {
 pub fn playable(choice: Choice, now: &Playback) -> bool {
     match choice {
         Choice::Cliamp => now.player.ready(),
-        Choice::System => opener().is_some(),
+        Choice::System => can_open(),
     }
 }
 
@@ -266,6 +266,12 @@ pub fn reveal(folder: &Path) -> Result<String> {
         bail!("no file manager to open this with  ·  the path is in the header");
     };
     reveal_with(bin, folder)
+}
+
+// `xdg-open` comes with xdg-utils, which a minimal Linux can lack, and Play offered there would only fail.
+// `bin` hands the bare name back when nothing has it; macOS always has `open`.
+fn can_open() -> bool {
+    opener().is_some_and(|name| cfg!(target_os = "macos") || crate::tools::bin(name).contains('/'))
 }
 
 /// The platform's opener, or `None` where there is not one to name.

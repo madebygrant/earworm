@@ -20,6 +20,8 @@
   const artistRows = $derived(m.artists.rows);
   $effect(() => {
     const [rows, name] = [artistRows, page.name];
+    // Or the last page's star and counts show until the answer comes.
+    rowAt = null;
     void invoke<number | null>("artist_at", { rows, name }).then((at) => {
       if (name === app.model.page.name) rowAt = at;
     });

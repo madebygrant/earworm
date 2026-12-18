@@ -285,13 +285,14 @@ export async function artistsRefresh() {
   if (!names.includes(screens.artist ?? "")) screens.artist = names[0] ?? null;
 }
 
-// Photos for the artists on screen, each asked once a session. Straight to the worker rather than `send`, which
-// would mark the page busy for what is only a picture.
-const picturesAsked = new Set<string>();
-export function askPictures(names: string[]) {
-  const fresh = names.filter((n) => !picturesAsked.has(n) && !(n in m().pictures));
+// Straight to the worker, since `send` would mark the page busy. Core forgets a failed lookup, so a name still
+// without a photo is asked again a minute on, which also reaches a spelling asked while another was out.
+const picturesAsked = new Map<string, number>();
+const ASK_AGAIN = 60_000;
+export function askPictures(names: string[], now = Date.now()) {
+  const fresh = names.filter((n) => !(n in m().pictures) && now - (picturesAsked.get(n) ?? -Infinity) >= ASK_AGAIN);
   if (!fresh.length) return;
-  fresh.forEach((n) => picturesAsked.add(n));
+  fresh.forEach((n) => picturesAsked.set(n, now));
   void invoke("send", { cmd: { Pictures: fresh } });
 }
 

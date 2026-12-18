@@ -101,3 +101,22 @@ describe("the settings screen", () => {
     expect(sent).toContainEqual({ Player: "system" });
   });
 });
+
+// Core forgets a lookup that failed, so a name still without a photo has to be asked for again.
+describe("artist photos", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    sent.length = 0;
+  });
+
+  it("asks again for a photo that never came, and never for one that did", async () => {
+    const { app } = await import("./store.svelte");
+    const sc = await import("./screens.svelte");
+    sc.askPictures(["Can", "Neu!"], 0);
+    sc.askPictures(["Can"], 1_000);
+    expect(sent).toEqual([{ Pictures: ["Can", "Neu!"] }]);
+    app.model = { ...app.model, pictures: { "Neu!": "https://e/neu.jpg" } };
+    sc.askPictures(["Can", "Neu!"], 61_000);
+    expect(sent).toEqual([{ Pictures: ["Can", "Neu!"] }, { Pictures: ["Can"] }]);
+  });
+});

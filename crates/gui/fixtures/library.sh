@@ -3,8 +3,14 @@
 set -euo pipefail
 
 dir=${1:?usage: library.sh <dir>}
+# It starts by emptying the folder, so only one this script made, with its marker, is ever emptied.
+if [[ -e $dir && ! -e $dir/.earworm-fixture ]] && [[ -n $(ls -A "$dir" 2>/dev/null) ]]; then
+  echo "library.sh: $dir has files this script did not make; give it a new or empty folder" >&2
+  exit 1
+fi
 rm -rf "$dir"
 mkdir -p "$dir"
+touch "$dir/.earworm-fixture"
 now=$(date +%s)
 
 # cover <file> <from> <to>

@@ -8,7 +8,7 @@
   import { markSeen, seen } from "../lib/tips";
   import { clock } from "../lib/run";
   import { ago } from "../lib/wall";
-  import { askThumbs, canCommand, label, names, send, tone, ui, word, working } from "../lib/ui.svelte";
+  import { askThumbs, canCommand, label, names, REVEAL, send, tone, ui, word, working } from "../lib/ui.svelte";
   import Art from "./Art.svelte";
   import FilterBox from "./FilterBox.svelte";
   import Icon from "./Icon.svelte";
@@ -77,7 +77,7 @@
           <div class="acts">
             {#if m.playback.playable}<button class="go" disabled={!can} onclick={() => press("p")}>▶ Play</button>{/if}
             <button class="pill" disabled={!can} onclick={() => press("S")}>Sync</button>
-            <button class="pill" disabled={!can} onclick={() => void send({ Reveal: shelf.path })}>Show in Finder</button>
+            <button class="pill" disabled={!can} onclick={() => void send({ Reveal: shelf.path })}>{REVEAL}</button>
             <button class="pill" disabled={!can} onclick={() => void send({ Export: { Folder: shelf.path } })}>Export</button>
           </div>
         </div>

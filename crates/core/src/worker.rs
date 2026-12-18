@@ -669,7 +669,7 @@ pub fn shelves(dir: &Path) -> Vec<(Shelf, manifest::Sidecar)> {
             let first = (kind == Some(manifest::Kind::Album))
                 .then(|| files.iter().find(|(_, here)| *here))
                 .flatten()
-                .and_then(|(file, _)| tag::heading(&path.join(file)).ok());
+                .and_then(|(file, _)| tag::heading_cached(&path.join(file)));
             let (title, artist, year) = heading(&name, kind, first);
             let shelf = Shelf {
                 title,

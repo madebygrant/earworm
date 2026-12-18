@@ -76,8 +76,8 @@
           {#each rows as [at, a] (a.name)}
             {@const photo = m.pictures[a.name]}
             {@const news = screens.artistNew[at]?.length ?? 0}
-            <div class="person" class:cur={a.name === screens.artist} data-k={a.name} use:watch={a.name} role="button" tabindex="-1"
-              onclick={() => (screens.artist = a.name)} ondblclick={() => press("Enter")} onkeydown={() => {}}>
+            <div class="person" class:cur={a.name === screens.artist} data-k={a.name} use:watch={a.name} role="presentation"
+              onclick={() => (screens.artist = a.name)} ondblclick={() => press("Enter")}>
               <span class="photo">{#if photo}<img src={photo} alt="" />{:else}{initial(a.name)}{/if}</span>
               <b>{a.name}</b>
               <small>{a.tracks} {a.tracks === 1 ? "track" : "tracks"}{a.albums ? ` · ${a.albums} ${a.albums === 1 ? "album" : "albums"}` : ""}</small>
