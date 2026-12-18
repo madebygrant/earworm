@@ -285,6 +285,15 @@ pub struct Shelf {
     /// means playlist: the row says nothing, because playlist is the default
     /// rather than a finding.
     pub kind: Option<crate::manifest::Kind>,
+    /// What a front end titles the row: an album's own name from its tags, otherwise the folder's name
+    /// without its kind marker.
+    #[serde(default)]
+    pub title: String,
+    /// An album's lead artist, from its tags. `None` for a playlist, whose tracks are anybody's.
+    #[serde(default)]
+    pub artist: Option<String>,
+    #[serde(default)]
+    pub year: Option<u16>,
 }
 
 /// What earworm knows about cliamp. `Missing` is also the starting guess, so
@@ -311,6 +320,10 @@ pub struct Playback {
     /// have. `None` for a stream, or a cliamp that reports no title.
     pub track: Option<String>,
     pub playing: bool,
+    /// Whether the chosen player would take a playlist now, which `p` and Play are offered on. Set by `serve`
+    /// from the `player` setting, so both front ends ask one answer rather than each knowing the players.
+    #[serde(default)]
+    pub playable: bool,
 }
 
 impl Playback {
@@ -389,6 +402,9 @@ pub struct AlbumRow {
     pub of: Option<usize>,
     /// Out since the artist's page was last read, from the startup check.
     pub new: bool,
+    /// Deezer's sleeve, empty when it has none.
+    #[serde(default)]
+    pub cover: String,
 }
 
 impl AlbumRow {
@@ -413,6 +429,9 @@ pub struct RelatedRow {
     pub name: String,
     pub fans: u64,
     pub tracks: usize,
+    /// Deezer's picture of them, empty when it has none.
+    #[serde(default)]
+    pub picture: String,
 }
 
 /// Work the UI asks of the worker once the run itself has finished.
@@ -454,9 +473,13 @@ pub enum Cmd {
     Toggle,
     /// Choose the audio format new downloads arrive in, and remember it.
     Format,
+    /// Set the format to one of `config::FORMATS` by name, with no menu.
+    FormatTo(String),
     /// Turn one of `config::SWITCHES` on or off, and remember it.
     Switch(String, bool),
     Icons(crate::icons::Icons),
+    /// Remembers which player `p` and Play hand a playlist to.
+    Player(crate::player::Choice),
     /// Put the last tag write back. One level: the point is the edit you
     /// have just seen land on the row, not a history to walk.
     Undo,
@@ -499,6 +522,8 @@ pub enum Cmd {
     Star(String),
     /// An artist's Deezer releases, marked against the library.
     Discography(String),
+    /// Pictures of these artists, answered one `Msg::Picture` each as they arrive.
+    Pictures(Vec<String>),
     /// Find a release on YouTube Music and download it as a new playlist. By title, as Deezer names it.
     GetAlbum { artist: String, title: String },
     /// The artist's top tracks, marked against the library.
@@ -665,6 +690,8 @@ pub enum Msg {
     /// An artist page's releases, or why there are none. `name` is the page it was asked for, so an answer
     /// for a page already left is dropped.
     Discography { name: String, found: Option<(String, u64)>, rows: Result<Vec<AlbumRow>, String> },
+    /// An artist's picture on Deezer, for `Cmd::Pictures` or the page just opened. Never sent for one with none.
+    Picture { name: String, url: String },
     /// Tracks the next pick gate opens unmarked: what a partial album already has. Sent just before `Pick`,
     /// so the marks are right from the first frame the gate is open.
     PickHeld(Vec<usize>),
@@ -1215,6 +1242,8 @@ pub mod test_support {
             folder: folder.map(PathBuf::from),
             track: None,
             playing,
+            // As `serve` sets it with cliamp chosen, the default.
+            playable: player.ready(),
         }
     }
 
@@ -1224,15 +1253,18 @@ pub mod test_support {
         let mut track = Track::new(1, "vid1".into(), "Hallogallo".into(), p());
         track.year = Some(1972);
         track.twin = Some("same recording in A".into());
-        let shelf = Shelf { path: p(), name: "Krautrock".into(), url: Some("u".into()), kind: Some(crate::manifest::Kind::Album), files: vec![("a.opus".into(), false)], ..Shelf::default() };
+        let shelf = Shelf { path: p(), name: "Krautrock".into(), url: Some("u".into()), kind: Some(crate::manifest::Kind::Album), files: vec![("a.opus".into(), false)], title: "Zuckerzeit".into(), artist: Some("Cluster".into()), year: Some(1974), ..Shelf::default() };
         let row = crate::config::Row {
             key: "cover".into(),
             value: crate::config::Value::Icons(crate::icons::Icons::Nerd),
             source: crate::config::Source::Flag,
             what: "fetch and embed cover art".into(),
             when: crate::config::When::NextStart,
+            label: "Cover art".into(),
+            group: crate::config::Group::Extras,
+            desktop: true,
         };
-        let album = AlbumRow { id: 7, title: "Zuckerzeit".into(), year: Some(1974), kind: "album".into(), have: 2, of: Some(10), new: true };
+        let album = AlbumRow { id: 7, title: "Zuckerzeit".into(), year: Some(1974), kind: "album".into(), have: 2, of: Some(10), new: true, cover: "https://e/zuckerzeit.jpg".into() };
         vec![
             Msg::Stage("fetching".into()),
             Msg::Flash("saved".into()),
@@ -1255,6 +1287,7 @@ pub mod test_support {
             Msg::FoundUnmark,
             Msg::Artists { rows: vec![ArtistRow { name: "Can".into(), tracks: 3, albums: 1, starred: true, folders: vec![p()] }], focus: None },
             Msg::Discography { name: "Cluster".into(), found: Some(("Cluster".into(), 48210)), rows: Ok(vec![album]) },
+            Msg::Picture { name: "Cluster".into(), url: "https://e/cluster.jpg".into() },
             Msg::PickHeld(vec![2, 3]),
             Msg::Top { name: "Can".into(), rows: Ok(vec![TopRow { title: "Vitamin C".into(), album: "Ege Bamyasi".into(), have: true }]) },
             Msg::Related { name: "Can".into(), rows: Err("offline".into()) },
@@ -1297,6 +1330,7 @@ pub mod test_support {
             Cmd::Play(p()),
             Cmd::Toggle,
             Cmd::Format,
+            Cmd::FormatTo("flac".into()),
             Cmd::Switch("cover".into(), false),
             Cmd::Icons(crate::icons::Icons::Symbols),
             Cmd::Undo,
@@ -1317,6 +1351,8 @@ pub mod test_support {
             Cmd::Artists,
             Cmd::Star("Can".into()),
             Cmd::Discography("Can".into()),
+            Cmd::Pictures(vec!["Can".into()]),
+            Cmd::Player(crate::player::Choice::System),
             Cmd::GetAlbum { artist: "Can".into(), title: "Tago Mago".into() },
             Cmd::Top("Can".into()),
             Cmd::Related("Can".into()),

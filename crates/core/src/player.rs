@@ -26,6 +26,105 @@ const STORE: Duration = Duration::from_secs(30);
 /// no session behind it, `xdg-open` is the one that sits there instead.
 const OPEN: Duration = Duration::from_secs(5);
 
+/// What plays a playlist: the `player` setting. Another player is one more variant here, with its arms below.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Choice {
+    #[default]
+    Cliamp,
+    /// Whatever the system opens an `.m3u8` with, such as Music on macOS.
+    System,
+}
+
+impl Choice {
+    pub const ALL: [Choice; 2] = [Choice::Cliamp, Choice::System];
+
+    /// As the config file spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Choice::Cliamp => "cliamp",
+            Choice::System => "system",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Choice> {
+        Choice::ALL.into_iter().find(|c| c.name() == name)
+    }
+
+    /// As a front end says it, in "play it in …".
+    pub fn label(self) -> &'static str {
+        match self {
+            Choice::Cliamp => "cliamp",
+            Choice::System => "your default player",
+        }
+    }
+
+    /// Whether a playlist handed over now would play.
+    // cliamp has to be running, since earworm never starts a TUI of its own. The system's opener starts its
+    // app, so it only has to exist.
+    pub fn ready(self) -> bool {
+        match self {
+            Choice::Cliamp => running(),
+            Choice::System => can_open(),
+        }
+    }
+
+    pub fn next(self) -> Choice {
+        let at = Choice::ALL.iter().position(|c| *c == self).unwrap_or(0);
+        Choice::ALL[(at + 1) % Choice::ALL.len()]
+    }
+}
+
+/// Whether `choice` would take a playlist, given what the poll found cliamp doing. Asks no process for cliamp.
+pub fn playable(choice: Choice, now: &Playback) -> bool {
+    match choice {
+        Choice::Cliamp => now.player.ready(),
+        Choice::System => can_open(),
+    }
+}
+
+/// Plays a folder's playlist in the chosen player.
+pub fn play(choice: Choice, folder: &Path) -> Result<String> {
+    match choice {
+        Choice::Cliamp => load(folder),
+        Choice::System => {
+            let Some(playlist) = playlist_of(folder) else {
+                bail!("no .m3u8 in this folder  ·  sync it without --no-m3u8, or add one yourself");
+            };
+            open_in_system(&playlist)
+        }
+    }
+}
+
+/// Plays a playlist file that is not one folder's, as `load_list` does for cliamp.
+pub fn play_list(choice: Choice, m3u8: &Path, key: &Path) -> Result<String> {
+    match choice {
+        Choice::Cliamp => load_list(m3u8, key),
+        Choice::System => open_in_system(m3u8),
+    }
+}
+
+fn open_in_system(playlist: &Path) -> Result<String> {
+    let Some(bin) = opener() else {
+        bail!("nothing on this system opens playlists  ·  choose cliamp in the settings");
+    };
+    if cfg!(target_os = "macos")
+        && let Some(ext) = unplayable_on_mac(&std::fs::read_to_string(playlist).unwrap_or_default())
+    {
+        bail!("Music cannot play .{ext} files  ·  choose cliamp in the settings, or a format like m4a");
+    }
+    open_with(bin, playlist, "your default player")
+}
+
+// Music, which opens an `.m3u8` on macOS, plays neither, and would open with nothing in it while this said it
+// had worked.
+fn unplayable_on_mac(m3u8: &str) -> Option<&'static str> {
+    m3u8.lines().filter(|l| !l.starts_with('#')).find_map(|line| {
+        let ext = Path::new(line.trim()).extension()?.to_str()?.to_ascii_lowercase();
+        ["opus", "ogg"].into_iter().find(|e| *e == ext)
+    })
+}
+
 /// The `.m3u8` earworm writes beside a folder's tracks.
 pub fn playlist_file(folder: &Path) -> PathBuf {
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
@@ -143,6 +242,8 @@ fn read_status(text: &str) -> Playback {
             .map(str::to_string)
             .filter(|t| !t.trim().is_empty()),
         playing: state.get("state").and_then(Value::as_str) == Some("playing"),
+        // `serve` sets it from the `player` setting, which a probe of cliamp cannot know.
+        playable: false,
     }
 }
 
@@ -167,6 +268,12 @@ pub fn reveal(folder: &Path) -> Result<String> {
     reveal_with(bin, folder)
 }
 
+// `xdg-open` comes with xdg-utils, which a minimal Linux can lack, and Play offered there would only fail.
+// `bin` hands the bare name back when nothing has it; macOS always has `open`.
+fn can_open() -> bool {
+    opener().is_some_and(|name| cfg!(target_os = "macos") || crate::tools::bin(name).contains('/'))
+}
+
 /// The platform's opener, or `None` where there is not one to name.
 fn opener() -> Option<&'static str> {
     if cfg!(target_os = "macos") {
@@ -181,6 +288,10 @@ fn opener() -> Option<&'static str> {
 /* Takes the binary, like the cliamp calls do: a test that ran the real one
    would open a window on the machine running the suite. */
 fn reveal_with(bin: &str, folder: &Path) -> Result<String> {
+    open_with(bin, folder, "the file manager")
+}
+
+fn open_with(bin: &str, folder: &Path, app: &str) -> Result<String> {
     let name = folder
         .file_name()
         .map_or_else(|| folder.display().to_string(), |n| n.to_string_lossy().into());
@@ -197,7 +308,7 @@ fn reveal_with(bin: &str, folder: &Path) -> Result<String> {
             let detail = if said.is_empty() { format!("{bin} refused it") } else { said };
             bail!("{detail}");
         }
-        Some(_) => Ok(format!("opened {name} in the file manager")),
+        Some(_) => Ok(format!("opened {name} in {app}")),
     }
 }
 
@@ -301,6 +412,13 @@ mod tests {
     /* The payload cliamp actually emits, kept verbatim: the folder says which
        library row is on air and the title is the only thing that says which
        song, which is the question anyone has of a player. */
+    #[test]
+    fn music_is_not_handed_a_playlist_of_opus_or_vorbis() {
+        assert_eq!(unplayable_on_mac("#EXTM3U\n#EXTINF:1,a\n01 - a.m4a\n02 - b.opus\n"), Some("opus"));
+        assert_eq!(unplayable_on_mac("01 - a.OGG\n"), Some("ogg"));
+        assert_eq!(unplayable_on_mac("#EXTM3U\n01 - a.m4a\n02 - b.mp3\n"), None);
+    }
+
     #[test]
     fn a_status_payload_gives_up_the_folder_the_title_and_the_transport() {
         let json = r#"{

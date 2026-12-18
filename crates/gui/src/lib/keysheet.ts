@@ -9,17 +9,17 @@ const MOVE: [string, string][] = [["j k ↑ ↓", "move"], ["^d ^u", "by a scree
 
 export const SHEETS: Record<View, [string, Group[]]> = {
   Tracks: ["track list", [
-    ["move", [...MOVE, ["n N", "next unconfirmed"], ["f", "follow the run"], ["w", "tiles or list"]]],
+    ["move", [...MOVE, ["n N", "next unconfirmed"], ["f", "follow the run"], ["w", "tiles or list, on a playlist"]]],
     ["narrow", [["/", "filter"], ["v", "only unconfirmed"], ["space", "mark"], ["m M", "mark status, artist"]]],
     ["fix", [["e", "edit tags"], ["T", "search again"], ["s A", "swap, set artist"], ["c", "cover art"], ["u", "undo"], ["*", "star the artist"]]],
-    ["run", [["r", "retry failed"], ["S", "sync this"], ["D", "delete departed"], ["p", "play in cliamp"], ["P", "add to a playlist"], ["l L", "log, taller"], ["Q", "the queue"]]],
+    ["run", [["r", "retry failed"], ["S", "sync this"], ["D", "delete departed"], ["p", "play"], ["P", "add to a playlist"], ["l L", "log, taller"], ["Q", "the queue"]]],
     ["leave", [["esc", "filter, marks, then the library"], ["q ^c", "quit"]]],
   ]],
   Library: ["library", [
     ["move", [...MOVE, ["w", "tiles or list"]]],
-    ["narrow", [["/", "filter folders"], ["s", "sort"], ["a", "kind"], ["t", "find a track"], ["b", "artists"]]],
+    ["narrow", [["/", "search"], ["s", "sort"], ["a", "kind"], ["t", "every matching track"], ["b", "artists"]]],
     ["folder", [["enter", "open"], ["e", "rename"], ["D", "remove"], ["O", "show folder"], ["E", "export"], ["p", "play"]]],
-    ["sync", [["S", "sync this"], ["R", "sync all"], ["n", "new link, or paste several"], ["N", "new custom playlist"], ["Q", "the queue"], ["space", "play/pause"]]],
+    ["sync", [["S", "sync this"], ["R", "sync all"], ["n", "new link, or paste several"], ["N", "new custom playlist"], ["Q", "the queue"], ["space", "play/pause cliamp"]]],
     ["leave", [[",", "settings"], ["l", "the log"], ["q ^c", "quit"]]],
   ]],
   Found: ["search", [
@@ -30,7 +30,7 @@ export const SHEETS: Record<View, [string, Group[]]> = {
   Playlist: ["custom playlist", [
     ["move", MOVE],
     ["edit", [["J K", "move this track"], ["x", "take it off"], ["P", "add tracks"], ["enter", "go to its folder"]]],
-    ["play", [["p", "play in cliamp"]]],
+    ["play", [["p", "play"]]],
     ["leave", [["esc", "the library"], ["l", "the log"], ["q ^c", "quit"]]],
   ]],
   Pick: ["pick tracks", [
@@ -44,8 +44,8 @@ export const SHEETS: Record<View, [string, Group[]]> = {
     ["leave", [["esc", "filter, then the library"], ["l", "the log"], ["q ^c", "quit"]]],
   ]],
   Artist: ["artist page", [
-    ["move", [...MOVE, ["tab", "releases, top tracks, related"], ["w", "tiles or list"]]],
-    ["page", [["enter", "open a related artist"], ["a", "albums and EPs, or all"], ["o", "their folders"]]],
+    ["move", [...MOVE, ["tab", "releases, top tracks, related"]]],
+    ["page", [["enter", "open a related artist"], ["a", "albums and EPs, or all"], ["o", "their folders"], ["*", "star them"]]],
     ["leave", [["esc", "the page before"], ["l", "the log"], ["q ^c", "quit"]]],
   ]],
   Queue: ["queue", [

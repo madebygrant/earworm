@@ -113,10 +113,12 @@ pub fn kind_label(only: Option<Kind>) -> &'static str {
     }
 }
 
-// A folder matches on its name or a track inside it; `Shelf.files` is already in memory, so this costs
-// no disk. The filenames are lowercased per call rather than kept twice, the cheaper of the two.
+// A folder matches on its name, the title and artist a row shows for it, or a track inside it; all are in
+// memory, so this costs no disk. The filenames are lowercased per call rather than kept twice.
 pub fn shelf_matches(shelf: &Shelf, needle: &str) -> bool {
     shelf.name.to_lowercase().contains(needle)
+        || shelf.title.to_lowercase().contains(needle)
+        || shelf.artist.as_deref().is_some_and(|a| a.to_lowercase().contains(needle))
         || shelf.files.iter().any(|(name, _)| name.to_lowercase().contains(needle))
 }
 
@@ -189,9 +191,10 @@ pub fn artist_keeps(query: &str, row: &ArtistRow) -> bool {
 }
 
 /// Positions in `rows` the artist query keeps, in order.
-pub fn artist_rows(rows: &[ArtistRow], query: &str) -> Vec<usize> {
+// `starred` is the desktop's Everyone/Starred choice; the terminal sorts the starred first instead.
+pub fn artist_rows(rows: &[ArtistRow], query: &str, starred: bool) -> Vec<usize> {
     let key = crate::artists::key(query);
-    (0..rows.len()).filter(|at| keeps_artist(&key, &rows[*at])).collect()
+    (0..rows.len()).filter(|at| (!starred || rows[*at].starred) && keeps_artist(&key, &rows[*at])).collect()
 }
 
 fn keeps_artist(key: &str, row: &ArtistRow) -> bool {
@@ -302,6 +305,14 @@ pub fn gate_marks(tracks: &[Track], held: &[usize]) -> HashSet<usize> {
 /// Positions in an artist page's releases that `release_shows` keeps, in order.
 pub fn release_rows(rows: &[AlbumRow], all_kinds: bool) -> Vec<usize> {
     (0..rows.len()).filter(|at| release_shows(all_kinds, &rows[*at])).collect()
+}
+
+/// An artist page's releases as two lists: what the library holds any of, then the rest that `release_shows`
+/// keeps. A held release shows whatever its kind, since the page is the one place that says it is here.
+pub fn release_split(rows: &[AlbumRow], all_kinds: bool) -> (Vec<usize>, Vec<usize>) {
+    let held = (0..rows.len()).filter(|at| rows[*at].have > 0).collect();
+    let rest = (0..rows.len()).filter(|at| rows[*at].have == 0 && release_shows(all_kinds, &rows[*at])).collect();
+    (held, rest)
 }
 
 /// The tally beside the header, in `Status::tally` order. Built from the tracks rather than a hand-kept
@@ -460,6 +471,12 @@ mod tests {
         assert_eq!(by_name(&library, "focus"), vec![0]);
         // And something in neither place narrows to nothing rather than all.
         assert!(by_name(&library, "zzzz").is_empty());
+        // An album's row is titled from its tags, and what the row says is what gets typed.
+        let mut tagged = library.clone();
+        tagged[2].title = "Apollo".into();
+        tagged[2].artist = Some("Brian Eno".into());
+        assert_eq!(by_name(&tagged, "apollo"), vec![2]);
+        assert_eq!(by_name(&tagged, "brian"), vec![2]);
     }
 
     #[test]
@@ -522,19 +539,37 @@ mod tests {
     fn an_artist_query_merges_spellings_like_the_rows_do() {
         let row = |name: &str| ArtistRow { name: name.into(), tracks: 1, albums: 1, starred: false, folders: Vec::new() };
         let rows = vec![row("Björk"), row("Can"), row("Neu!")];
-        assert_eq!(artist_rows(&rows, "bjork"), vec![0]);
-        assert_eq!(artist_rows(&rows, ""), vec![0, 1, 2]);
+        assert_eq!(artist_rows(&rows, "bjork", false), vec![0]);
+        assert_eq!(artist_rows(&rows, "", false), vec![0, 1, 2]);
         assert!(artist_keeps("BJÖRK", &rows[0]));
         assert!(!artist_keeps("zzz", &rows[1]));
     }
 
     #[test]
+    fn starred_only_keeps_the_starred_artists_that_match_the_query() {
+        let row = |name: &str, starred: bool| ArtistRow { name: name.into(), tracks: 1, albums: 1, starred, folders: Vec::new() };
+        let rows = vec![row("Can", true), row("Neu!", false), row("Cluster", true)];
+        assert_eq!(artist_rows(&rows, "", true), vec![0, 2]);
+        assert_eq!(artist_rows(&rows, "clu", true), vec![2]);
+        assert_eq!(artist_rows(&rows, "neu", true), Vec::<usize>::new());
+    }
+
+    #[test]
     fn an_artist_page_shows_albums_and_eps_until_asked_for_the_rest() {
         let release =
-            |kind: &str| AlbumRow { id: 1, title: "t".into(), year: None, kind: kind.into(), have: 0, of: None, new: false };
+            |kind: &str| AlbumRow { id: 1, title: "t".into(), year: None, kind: kind.into(), have: 0, of: None, new: false, cover: String::new() };
         assert!(release_shows(false, &release("album")) && release_shows(false, &release("ep")));
         assert!(!release_shows(false, &release("single")));
         assert!(release_shows(true, &release("compile")));
+    }
+
+    // A held single is listed with what is here even while the page shows albums and EPs only.
+    #[test]
+    fn an_artist_page_lists_what_is_held_first_whatever_its_kind() {
+        let row = |kind: &str, have: usize| AlbumRow { kind: kind.into(), have, ..release(0) };
+        let rows = [row("album", 0), row("single", 1), row("album", 3), row("single", 0)];
+        assert_eq!(release_split(&rows, false), (vec![1, 2], vec![0]));
+        assert_eq!(release_split(&rows, true), (vec![1, 2], vec![0, 3]));
     }
 
     // "Everything except these three" means the rows the filter shows, as `a` does.
@@ -609,7 +644,7 @@ mod tests {
     }
 
     fn release(id: u64) -> AlbumRow {
-        AlbumRow { id, title: "t".into(), year: None, kind: "album".into(), have: 0, of: None, new: false }
+        AlbumRow { id, title: "t".into(), year: None, kind: "album".into(), have: 0, of: None, new: false, cover: String::new() }
     }
 
     // A release stays new until its artist's page is opened, under any spelling of the name.

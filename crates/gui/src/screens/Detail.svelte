@@ -2,10 +2,10 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import type { Shelf, Status, Track } from "../lib/protocol";
   import { answerPick, app } from "../lib/store.svelte";
-  import { label, names, short, tone, ui, word } from "../lib/ui.svelte";
+  import { label, names, REVEAL, short, tone, ui, word } from "../lib/ui.svelte";
   import { clock } from "../lib/run";
   import { ago, shelfArt } from "../lib/wall";
-  import { artistSelected, complete, customRow, foundAt, relatedRows, releaseSelected, screens, topRows } from "../lib/screens.svelte";
+  import { artistSelected, canGet, complete, customRow, foundAt, relatedRows, releaseSelected, screens, topRows } from "../lib/screens.svelte";
   import Art from "./Art.svelte";
   import Sheet, { type Act, type Field } from "./Sheet.svelte";
 
@@ -73,21 +73,25 @@
     return all.filter((f) => f.value);
   }
 
-  // A custom playlist has nothing upstream to sync and no folder of its own to show.
+  // Open first; a custom playlist has nothing upstream to sync and no folder of its own to show.
   function shelfActs(s: Shelf): Act[] {
-    const play: Act[] = m.playback.player === "Running" ? [{ key: "p", icon: "play", word: "play" }] : [];
-    const folder: Act[] = s.kind === "Custom" ? [] : [{ key: "S", icon: "run", word: "sync" }];
-    const show: Act[] = s.kind === "Custom" ? [] : [{ key: "O", icon: "folder", word: "show" }];
-    return [
-      { key: "Enter", icon: "open", word: "Open" }, ...folder, ...play, ...show, { key: "e", icon: "rename", word: "rename" },
-      { key: "E", icon: "m3u8", word: "export" }, { key: "D", icon: "remove", word: "remove" },
-    ];
+    const play: Act[] = m.playback.playable ? [{ key: "p", icon: "play", word: "Play" }] : [];
+    const folder: Act[] = s.kind === "Custom" ? [] : [{ key: "S", icon: "run", word: "Sync" }, { key: "O", icon: "folder", word: REVEAL }];
+    const open = s.kind === "Album" ? "Open album" : "Open";
+    return [{ key: "Enter", icon: "open", word: open }, ...play, ...folder, { key: "E", icon: "m3u8", word: "Export" }];
+  }
+  // A rename and a removal are rare and the second is drastic, so they are words under the buttons.
+  const shelfLinks = (s: Shelf): (Act & { danger?: boolean })[] => [{ key: "e", icon: "rename", word: "Rename…" }, { key: "D", icon: "remove", word: s.kind === "Custom" ? "Delete playlist…" : "Remove from library…", danger: true }];
+  function shelfMeta(s: Shelf): string {
+    const kind = s.kind === "Album" ? "Album" : s.kind === "Custom" ? "Custom playlist" : s.url ? "Playlist" : "Folder";
+    const n = `${s.tracks} ${s.tracks === 1 ? "track" : "tracks"}`;
+    return [kind, s.year, n, s.kind === "Custom" ? null : s.synced ? `synced ${ago(s.synced)}` : "never synced"].filter(Boolean).join(" · ");
   }
 
   function shelfWhy(s: Shelf): string {
-    if (s.kind === "Album") return "An album. Its tracks share one sleeve.";
-    if (s.kind === "Custom") return "A custom playlist, built here from tracks in other folders.";
-    return s.url ? "A playlist. Each track keeps its own sleeve." : "A folder earworm did not download. S asks for its link.";
+    if (s.kind === "Album") return "Its tracks share one sleeve.";
+    if (s.kind === "Custom") return "Built here from tracks in other folders.";
+    return s.url ? "Each track keeps its own sleeve." : "earworm did not download it. Sync asks for its link.";
   }
 
   function sleeveless(t: Track): string {
@@ -137,15 +141,16 @@
 {:else if shelf}
   <Sheet
     {press}
-    title={shelf.name}
-    why={shelfWhy(shelf)}
+    title={shelf.title || shelf.name}
+    sub={shelf.artist ?? ""}
+    why={`${shelfMeta(shelf)}. ${shelfWhy(shelf)}`}
     art={typeof shelfArt(shelf) === "object"}
     fields={[
-      { icon: "tracks", name: "tracks", value: `${shelf.tracks}${shelf.missing ? `, ${shelf.missing} missing` : ""}`, tone: shelf.missing ? "var(--warn)" : undefined },
-      ...(shelf.kind === "Custom" ? [] : [{ icon: "clock", name: "synced", value: ago(shelf.synced) } as Field]),
+      ...(shelf.missing && shelf.kind !== "Custom" ? [{ icon: "missing", name: "missing", value: `${shelf.missing} missing`, tone: "var(--warn)" } as Field] : []),
       shelf.kind === "Custom" ? { icon: "file", name: "file", value: short(shelf.path) } : { icon: "folder", name: "folder", value: short(shelf.path) },
     ]}
     acts={shelfActs(shelf)}
+    links={shelfLinks(shelf)}
   >
     {#snippet picture()}
       <Art {shelf} />
@@ -176,8 +181,10 @@
     {/snippet}
   </Sheet>
 {:else if artist}
+  {@const photo = m.pictures[artist.name]}
   <Sheet
     {press}
+    art={!!photo}
     title={artist.name}
     why={artist.starred ? "Starred. Their new releases are looked for at every start." : "Enter opens their releases, top tracks and related artists."}
     fields={[
@@ -187,19 +194,33 @@
     ]}
     acts={[{ key: "Enter", icon: "open", word: "Their page" }, { key: "o", icon: "folder", word: "folders" }, { key: "*", icon: "mark", word: artist.starred ? "unstar" : "star" }]}
   >
+    {#snippet picture()}{#if photo}<img src={photo} alt="" />{:else}{artist.name.trim().charAt(0).toUpperCase()}{/if}{/snippet}
     {#snippet extra()}
       {#if news.length}<ul class="files">{#each news as t (t)}<li class="live">new: {t}</li>{/each}</ul>{/if}
     {/snippet}
   </Sheet>
 {:else if release}
+  <!-- Its button fits it: fetch what is missing when that can be done now, else show what is here. Locked, no fetch is offered. -->
+  {@const fetch = canGet()}
+  {@const missingOf = release.of === null ? null : release.of - release.have}
   <Sheet
     {press}
     title={release.title}
-    why={`${release.kind}${release.year ? `, ${release.year}` : ""}. ${release.have === 0 ? "None of it is here." : complete(release) ? "All of it is here." : release.of === null ? `${release.have} of its tracks are here; Deezer has not said how many it has.` : `${release.have} of its ${release.of} tracks are here.`}${release.new ? " Out since you last looked." : ""}`}
-    acts={[{ key: "o", icon: "folder", word: "Their folders" }]}
-  />
+    sub={[release.kind.replace(/^./, (c) => c.toUpperCase()), release.year, release.of ? `${release.of} tracks` : null].filter(Boolean).join(" · ")}
+    why={`${release.have === 0 ? "None of it is in your library." : complete(release) ? "All of it is in your library." : release.of === null ? `${release.have} of its tracks are here; Deezer has not said how many it has.` : `${release.have} of its ${release.of} tracks are here.`}${release.new ? " Out since you last looked." : ""}`}
+    tone={complete(release) ? "var(--cursor)" : release.have ? "var(--warn)" : undefined}
+    art={!!release.cover}
+    acts={[
+      ...(fetch ? [{ key: "Enter", icon: "open", word: release.have && missingOf ? `Get the ${missingOf} missing ${missingOf === 1 ? "track" : "tracks"}` : "Get album" } as Act] : []),
+      ...(release.have ? [{ key: "o", icon: "folder", word: "Their folders" } as Act] : []),
+    ]}
+  >
+    {#snippet picture()}{#if release.cover}<img src={release.cover} alt="" />{/if}{/snippet}
+    {#snippet extra()}{#if fetch}<p class="why muted">Found on YouTube Music first. You confirm what was found before anything downloads.</p>{/if}{/snippet}
+  </Sheet>
 {:else if top}
   <Sheet {press} title={top.title} why={`${top.have ? "Already in the library." : "Not in the library."}${top.album ? ` From ${top.album}.` : ""}`} />
 {:else if related}
-  <Sheet {press} title={related.name} why={`${related.fans.toLocaleString()} fans on Deezer.${related.tracks ? ` ${related.tracks} of their tracks are here.` : ""} Enter opens their page.`} />
+  <Sheet {press} title={related.name} why={`${related.fans.toLocaleString()} fans on Deezer.${related.tracks ? ` ${related.tracks} of their tracks are here.` : ""}`}
+    acts={m.busy ? [] : [{ key: "Enter", icon: "open", word: "Their page" }]} />
 {/if}

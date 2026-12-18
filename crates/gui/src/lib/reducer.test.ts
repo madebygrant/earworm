@@ -15,7 +15,7 @@ function run(state: State, ...messages: Msg[]): State {
 }
 
 const shelf = (name: string): Shelf => ({
-  path: `/music/${name}`, name, url: null, tracks: 1, missing: 0, synced: null, files: [], playlist: null, kind: null,
+  path: `/music/${name}`, name, url: null, tracks: 1, missing: 0, synced: null, files: [], playlist: null, kind: null, title: name, artist: null, year: null,
 });
 const tracks = (...statuses: Track["status"][]): Track[] =>
   statuses.map((status, i) => ({ ...(sample("Tracks") as { Tracks: Track[] }).Tracks[0], index: i + 1, status }));
@@ -105,7 +105,7 @@ describe("the reducer", () => {
   });
 
   it("asks core which releases are new rather than marking them itself", () => {
-    const rows = [{ id: 2, title: "Fossora", year: 2022, kind: "album", have: 0, of: null, new: false }];
+    const rows = [{ id: 2, title: "Fossora", year: 2022, kind: "album", have: 0, of: null, new: false, cover: "" }];
     const opened = { ...initial(statuses), page: { ...initial().page, name: "Björk" }, newReleases: [["Björk", 2, "Fossora"]] as [string, number, string][] };
     const step = apply(opened, { Discography: { name: "Björk", found: null, rows: { Ok: rows } } });
     expect(step.effects).toEqual([{ MarkNew: { name: "Björk", rows, fresh: [["Björk", 2, "Fossora"]], read: [] } }]);

@@ -65,7 +65,8 @@
   const view = $derived(m.view);
   $effect(() => {
     void [library, ui.filter, ui.only];
-    if (view === "Found") untrack(() => void sc.searchRefresh());
+    // The library lists the same hits under its folders.
+    if (view === "Found" || (view === "Library" && ui.filter.trim())) untrack(() => void sc.searchRefresh());
   });
   $effect(() => {
     void library;
@@ -74,7 +75,7 @@
   const artistRows = $derived(m.artists.rows);
   const newReleases = $derived(m.newReleases);
   $effect(() => {
-    void [artistRows, screens.artistQuery, newReleases];
+    void [artistRows, screens.artistQuery, screens.artistStarred, newReleases];
     untrack(() => void sc.artistsRefresh());
   });
   const releases = $derived(m.page.rows);
@@ -173,7 +174,7 @@
       artists: m.view === "Artists" || m.view === "Artist" ? screens.artistRows.length : null,
       artist: screens.artist,
       page: m.view === "Artist" ? { name: m.page.name, section: screens.section, releases: screens.releaseRows.length, error: m.page.error } : null,
-      settingsAt: m.view === "Settings" ? m.settings.rows[screens.settingsAt]?.key : null,
+      settingsAt: m.view === "Settings" ? sc.settingRows()[screens.settingsAt]?.key : null,
       queue: m.queue,
       hints: [...document.querySelectorAll(".bar .hints > span")].map((e) => e.textContent?.trim()).join(" | "),
       byArtist: ui.byArtist?.[0] ?? null,

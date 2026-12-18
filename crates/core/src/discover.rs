@@ -23,6 +23,8 @@ pub struct Found {
     pub id: u64,
     pub name: String,
     pub fans: u64,
+    /// Deezer's medium picture, empty when it has none.
+    pub picture: String,
 }
 
 /// One release in an artist's Deezer discography.
@@ -35,6 +37,8 @@ pub struct Release {
     pub date: String,
     /// Deezer's `record_type`: album, ep, single or compile.
     pub kind: String,
+    /// Deezer's medium sleeve, empty when it has none.
+    pub cover: String,
 }
 
 /// One of an artist's most played tracks on Deezer.
@@ -66,7 +70,14 @@ fn found(hit: &Value) -> Option<Found> {
         id: hit.get("id")?.as_u64()?,
         name: hit.get("name")?.as_str()?.to_string(),
         fans: hit.get("nb_fan").and_then(Value::as_u64).unwrap_or(0),
+        picture: image(hit.get("picture_medium")),
     })
+}
+
+// Deezer sends a URL with an empty hash, `.../images/artist//250x250-...jpg`, for an image it does not have.
+fn image(url: Option<&Value>) -> String {
+    let url = url.and_then(Value::as_str).unwrap_or("");
+    if url.contains("/artist//") || url.contains("/cover//") { String::new() } else { url.to_string() }
 }
 
 pub fn releases(id: u64) -> Option<Vec<Release>> {
@@ -86,6 +97,7 @@ fn parse_releases(data: &Value) -> Vec<Release> {
                 year: r.get("release_date").and_then(Value::as_str).and_then(|d| d.get(..4)?.parse().ok()).filter(|y| *y > 0),
                 date: r.get("release_date").and_then(Value::as_str).filter(|d| !d.starts_with("0000")).unwrap_or("").to_string(),
                 kind: r.get("record_type").and_then(Value::as_str).unwrap_or("album").to_string(),
+                cover: image(r.get("cover_medium")),
             })
         })
         .collect()
@@ -222,7 +234,7 @@ pub fn owned(releases: &[Release], held: &[(String, usize)]) -> Vec<AlbumRow> {
         .iter()
         .map(|r| {
             let have = by_key.get(&album_key(&r.title)).copied().unwrap_or(0);
-            AlbumRow { id: r.id, title: r.title.clone(), year: r.year, kind: r.kind.clone(), have, of: None, new: false }
+            AlbumRow { id: r.id, title: r.title.clone(), year: r.year, kind: r.kind.clone(), have, of: None, new: false, cover: r.cover.clone() }
         })
         .collect()
 }
@@ -238,6 +250,9 @@ pub struct Cache {
     related: HashMap<u64, Vec<Found>>,
     // Shared with the thread `count_later` starts.
     tracks: Arc<Mutex<HashMap<u64, Option<usize>>>>,
+    // By `artists::key`, shared with the thread `pictures_later` starts: `None` while being looked up, and
+    // empty for an artist with no picture.
+    pictures: Arc<Mutex<HashMap<String, Option<String>>>>,
 }
 
 /// An artist page: who Deezer took them to be, and their releases against the library. Track counts come
@@ -298,6 +313,65 @@ pub fn count_later(name: String, ids: Vec<u64>, cache: &Cache, tx: Sender<Msg>) 
     });
 }
 
+/// The picture of an artist whose page has resolved them, for the page's header.
+pub fn picture_of(cache: &Cache, name: &str) -> Option<String> {
+    cache.found.get(&artists::key(name)).map(|f| f.picture.clone()).filter(|p| !p.is_empty())
+}
+
+/// Each named artist's picture, sent as it lands: from the cache when known, otherwise looked up off the
+/// worker thread. A starred artist is looked up by the id their page stored, anyone else by name.
+// Asked for the rows a front end has on screen, so a library of hundreds of artists is never looked up whole.
+pub fn pictures_later(root: &Path, names: Vec<String>, cache: &Cache, tx: Sender<Msg>) {
+    let mut ask = Vec::new();
+    {
+        let mut known = cache.pictures.lock().unwrap();
+        for name in names {
+            let key = artists::key(&name);
+            if let Some(found) = cache.found.get(&key) {
+                known.insert(key.clone(), Some(found.picture.clone()));
+            }
+            match known.get(&key) {
+                Some(Some(url)) if !url.is_empty() => {
+                    let _ = tx.send(Msg::Picture { name, url: url.clone() });
+                }
+                // None, or already being looked up by an earlier batch.
+                Some(_) => {}
+                None => {
+                    known.insert(key, None);
+                    ask.push(name);
+                }
+            }
+        }
+    }
+    if ask.is_empty() {
+        return;
+    }
+    let ids: HashMap<String, u64> =
+        artists::favourites(root).into_iter().filter_map(|f| Some((artists::key(&f.name), f.id?))).collect();
+    let pictures = Arc::clone(&cache.pictures);
+    std::thread::spawn(move || {
+        for name in ask {
+            let key = artists::key(&name);
+            let answer = match ids.get(&key) {
+                Some(id) => lookup::deezer_get(&format!("artist/{id}")).map(|data| found(&data)),
+                None => lookup::deezer_get(&format!("search/artist?q={}&limit=10", lookup::encode(&name)))
+                    .map(|data| data.get("data").and_then(Value::as_array).and_then(|hits| pick(hits, &name))),
+            };
+            // No answer is forgotten, so the row asks again next time it is on screen. An answer with no
+            // such artist is kept as none, or every scroll past them would ask Deezer again.
+            let Some(found) = answer else {
+                pictures.lock().unwrap().remove(&key);
+                continue;
+            };
+            let url = found.map(|f| f.picture).unwrap_or_default();
+            pictures.lock().unwrap().insert(key, Some(url.clone()));
+            if !url.is_empty() && tx.send(Msg::Picture { name, url }).is_err() {
+                return;
+            }
+        }
+    });
+}
+
 /// The artist's top tracks, each marked by whether a track of that title by them is here.
 pub fn top_rows(root: &Path, index: &[Artist], name: &str, cache: &mut Cache) -> Result<Vec<TopRow>, String> {
     let found = resolve(root, name, &artists::key(name), cache).ok_or_else(|| format!("Deezer has no artist called {name}, or did not answer"))?;
@@ -328,7 +402,7 @@ pub fn related_rows(root: &Path, index: &[Artist], name: &str, cache: &mut Cache
         .iter()
         .map(|f| {
             let tracks = index.iter().find(|a| artists::key(&a.name) == artists::key(&f.name)).map_or(0, |a| a.tracks);
-            RelatedRow { name: f.name.clone(), fans: f.fans, tracks }
+            RelatedRow { name: f.name.clone(), fans: f.fans, tracks, picture: f.picture.clone() }
         })
         .collect())
 }
@@ -395,6 +469,44 @@ mod tests {
 
     fn release(id: u64, title: &str, kind: &str, date: &str) -> Value {
         json!({ "id": id, "title": title, "record_type": kind, "release_date": date })
+    }
+
+    // Answered from what pages already resolved, with no request: an artist without a picture sends nothing.
+    #[test]
+    fn a_picture_already_known_is_sent_at_once_and_none_is_never_sent() {
+        let mut cache = Cache::default();
+        let found = |name: &str, picture: &str| Found { id: 1, name: name.into(), fans: 0, picture: picture.into() };
+        cache.found.insert(artists::key("Can"), found("Can", "https://e/can.jpg"));
+        cache.found.insert(artists::key("Neu!"), found("Neu!", ""));
+        let (tx, rx) = std::sync::mpsc::channel();
+        pictures_later(Path::new("/nonexistent"), vec!["CAN".into(), "Neu!".into()], &cache, tx);
+        let sent: Vec<Msg> = rx.try_iter().collect();
+        assert!(matches!(&sent[..], [Msg::Picture { name, url }] if name == "CAN" && url == "https://e/can.jpg"));
+        assert_eq!(picture_of(&cache, "can").as_deref(), Some("https://e/can.jpg"));
+        assert_eq!(picture_of(&cache, "Neu!"), None);
+    }
+
+    // Deezer's stand-in for a missing image is a URL, so it has to be read as none.
+    #[test]
+    fn deezers_empty_image_url_is_no_image() {
+        let none = json!("https://cdn-images.dzcdn.net/images/artist//250x250-000000-80-0-0.jpg");
+        let cover = json!("https://cdn-images.dzcdn.net/images/cover//250x250-000000-80-0-0.jpg");
+        let real = json!("https://cdn-images.dzcdn.net/images/artist/1bd0b9f7/250x250-000000-80-0-0.jpg");
+        assert_eq!(image(Some(&none)), "");
+        assert_eq!(image(Some(&cover)), "");
+        assert_eq!(image(None), "");
+        assert_eq!(image(Some(&real)), real.as_str().unwrap());
+    }
+
+    // A name already being looked up is not asked for again by a second batch.
+    #[test]
+    fn an_artist_being_looked_up_is_not_asked_for_twice() {
+        let cache = Cache::default();
+        cache.pictures.lock().unwrap().insert(artists::key("Can"), None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        pictures_later(Path::new("/nonexistent"), vec!["Can".into()], &cache, tx);
+        assert!(rx.try_iter().next().is_none());
+        assert_eq!(cache.pictures.lock().unwrap().get(&artists::key("Can")), Some(&None));
     }
 
     fn held(albums: &[(&str, usize)]) -> Vec<(String, usize)> {
@@ -476,7 +588,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut cache = Cache::default();
-        cache.found.insert(artists::key("Can"), Found { id: 3184, name: "Can".into(), fans: 1 });
+        cache.found.insert(artists::key("Can"), Found { id: 3184, name: "Can".into(), fans: 1, picture: String::new() });
         artists::toggle(&dir, "Can").unwrap();
         assert_eq!(resolve(&dir, "Can", &artists::key("Can"), &mut cache).map(|f| f.id), Some(3184));
         assert_eq!(artists::favourites(&dir)[0].id, Some(3184));
@@ -569,11 +681,11 @@ mod tests {
 
     fn cached(dir: &Path) -> Cache {
         let mut cache = Cache::default();
-        cache.found.insert(artists::key("Can"), Found { id: 3184, name: "Can".into(), fans: 9 });
-        let out = Release { id: 1, title: "Tago Mago".into(), year: Some(1971), date: "1971-02-01".into(), kind: "album".into() };
-        let coming = Release { id: 2, title: "Next".into(), year: Some(2999), date: "2999-01-01".into(), kind: "album".into() };
+        cache.found.insert(artists::key("Can"), Found { id: 3184, name: "Can".into(), fans: 9, picture: String::new() });
+        let out = Release { id: 1, title: "Tago Mago".into(), year: Some(1971), date: "1971-02-01".into(), kind: "album".into(), cover: String::new() };
+        let coming = Release { id: 2, title: "Next".into(), year: Some(2999), date: "2999-01-01".into(), kind: "album".into(), cover: String::new() };
         cache.releases.insert(3184, vec![out, coming]);
-        cache.related.insert(3184, vec![Found { id: 77, name: "Nirvana".into(), fans: 3 }]);
+        cache.related.insert(3184, vec![Found { id: 77, name: "Nirvana".into(), fans: 3, picture: String::new() }]);
         let _ = dir;
         cache
     }

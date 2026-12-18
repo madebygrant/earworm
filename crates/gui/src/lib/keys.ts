@@ -215,13 +215,13 @@ function pageKey(e: KeyboardEvent) {
   if (k === "Escape") return app.model.searching ? void sc.stopSearch() : sc.leavePage();
   if (k === "l") return void (ui.logs = !ui.logs);
   if (k === "Tab") return e.preventDefault(), sc.pageSection();
-  if (k === "w") return void (ui.mode = ui.mode === "tiles" ? "list" : "tiles");
   if (k === "a" && screens.section === "Releases") {
     screens.allKinds = !screens.allKinds;
     return;
   }
   if (app.model.busy || app.model.prompt) return;
   if (k === "o") void sc.artistFolders();
+  else if (k === "*") void send({ Star: app.model.page.name });
   else if (k === "Enter") sc.pageEnter();
 }
 
@@ -239,7 +239,7 @@ function playlistKey(e: KeyboardEvent) {
   if ((k === "J" || k === "K") && row) void send({ MoveEntry: { name, id: row.id, up: k === "K" } });
   else if ((k === "x" || k === "Delete") && row) void send({ RemoveEntry: { name, id: row.id } });
   else if (k === "P") sc.reopenPicker();
-  else if (k === "p" && app.model.playback.player === "Running") void send({ PlayPlaylist: name });
+  else if (k === "p" && app.model.playback.playable) void send({ PlayPlaylist: name });
   else if (k === "Enter" && row) {
     if (!row.path) return say(`${row.file} is not on disk  ·  x takes it off the list`);
     sc.screens.fromFound = null;
@@ -249,7 +249,7 @@ function playlistKey(e: KeyboardEvent) {
 
 function settingsKey(e: KeyboardEvent) {
   const k = e.key;
-  const rows = app.model.settings.rows.length;
+  const rows = sc.settingRows().length;
   if (help(e)) return;
   if (k === "q" || (e.ctrlKey && k === "c")) return askQuit();
   if (k === "Escape" || k === ",") return e.preventDefault(), sc.leaveSettings();
@@ -302,9 +302,11 @@ function order(): number[] {
 }
 
 // How many tiles a row of the wall on screen holds, read off the grid the browser laid out; 1 for a table.
+// The grid the cursor is in: a `Wall`'s, or one a screen draws itself (the artists' cards, an artist's sleeves).
 function columns(): number {
-  const grid = shown.el?.querySelector(":scope > .wall");
-  return grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
+  const grid = shown.el?.querySelector(":scope > .wall") ?? document.querySelector(".view .cur")?.parentElement;
+  const style = grid ? getComputedStyle(grid) : null;
+  return style?.display === "grid" ? style.gridTemplateColumns.split(" ").length : 1;
 }
 
 // A key that moves the cursor ends following, or the next progress message drags it straight back. Said
@@ -413,8 +415,8 @@ function targets(): number[] {
 }
 
 /** The keys the detail pane's buttons stand for, so a click and a key are one action. */
-export function press(key: string) {
-  void handleKey(new KeyboardEvent("keydown", { key }));
+export function press(key: string): Promise<void> {
+  return handleKey(new KeyboardEvent("keydown", { key }));
 }
 
 async function trackKey(e: KeyboardEvent) {
@@ -435,7 +437,8 @@ async function trackKey(e: KeyboardEvent) {
   else if (k === "l") ui.logs = !ui.logs;
   else if (k === "L" && ui.logs) ui.logsTall = !ui.logsTall;
   else if ((k === "J" || k === "K") && ui.logs) document.querySelector(".log")?.scrollBy({ top: k === "J" ? 48 : -48 });
-  else if (k === "w") ui.mode = ui.mode === "tiles" ? "list" : "tiles";
+  // An album is always a tracklist; flipping the shared mode there would only change the library's.
+  else if (k === "w" && m.library.find((s) => s.path === m.folder)?.kind !== "Album") ui.mode = ui.mode === "tiles" ? "list" : "tiles";
   else if (k === "M") {
     const got = t ? await take({ ArtistOf: t.index }) : null;
     if (got === null) say("no artist on this track yet");
@@ -448,7 +451,7 @@ async function trackKey(e: KeyboardEvent) {
   else if (k === "r") void send("Retry");
   else if (k === "S") void send("SyncOne");
   else if (k === "D" && m.tracks.some((x) => x.status === "Gone" && x.departure_proven)) void send("Purge");
-  else if (k === "p" && m.playback.player === "Running" && m.folder) void send({ Play: m.folder });
+  else if (k === "p" && m.playback.playable && m.folder) void send({ Play: m.folder });
   else if (k === "s") void send({ Swap: targets() });
   else if (k === "A") void send({ Artist: targets() });
   else if (k === "P") void send({ AddToPlaylist: [picks(), null] });
@@ -457,6 +460,13 @@ async function trackKey(e: KeyboardEvent) {
     if (!lead) say("this track has no artist to star  ·  e sets one");
     else void send({ Star: lead });
   }
+}
+
+// The back link: a click names where it goes, so the narrowing and marks Esc would unwind first go with it.
+export function leaveTracks() {
+  clearFilter();
+  app.model = { ...app.model, marked: [] };
+  escapeTracks();
 }
 
 // The filter first, then the marks, then the library, and never out of the app.
@@ -564,7 +574,7 @@ async function libraryKey(e: KeyboardEvent) {
   else if (k === " " && m.playback.player === "Running") void send("Toggle");
   else if (!shelf) return;
   // A list's row carries its file as the path, so it goes by name and never to a folder command.
-  else if (shelf.kind === "Custom") customKey(k, shelf.name, m.playback.player === "Running");
+  else if (shelf.kind === "Custom") customKey(k, shelf.name, m.playback.playable);
   else if (k === "E") void send({ Export: { Folder: shelf.path } });
   else if (k === "Enter") {
     sc.screens.fromFound = null;
@@ -574,5 +584,5 @@ async function libraryKey(e: KeyboardEvent) {
   else if (k === "O") void send({ Reveal: shelf.path });
   else if (k === "e") void send({ Rename: shelf.path });
   else if (k === "D") void send({ Remove: shelf.path });
-  else if (k === "p" && m.playback.player === "Running") void send({ Play: shelf.path });
+  else if (k === "p" && m.playback.playable) void send({ Play: shelf.path });
 }

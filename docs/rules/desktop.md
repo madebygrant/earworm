@@ -114,7 +114,7 @@
   wide the sheet hides; the pick gate's Download and take none move into its
   toolbar, and every other button is a key. Nothing tests it; the reducer
   tests have no DOM.
-- **`^t` and the theme button save through `config::keep_theme`, and say so
+- **`^t` and Next theme in settings save through `config::keep_theme`, and say so
   through `Kept::said`.** The same calls the terminal's `^t` makes, so a secret theme is never written and
   `--no-config` keeps the file out; why this write skips the worker is in
   `themes-and-colour.md`.
@@ -148,12 +148,68 @@
   empty link comes back empty. The format question asked straight after is a
   dialog (`makes the link question the whole screen only while there is
   nothing in the library`).
-- **One filter, two screens, cleared by a new run.** The box over the
-  library's wall narrows folders and the one over a folder's tracks narrows
+- **One filter, two screens, cleared by a new run.** The header's search
+  narrows the library's folders and the box over a folder's tracks narrows
   tracks, through the one
   `ui.filter`, as the terminal's box does. `Restart` clears it, for the
   reason `threads-and-messages.md` gives (`clears the page's own narrowing
   when a new run starts`).
+- **The header's search is the library's `/` and the search screen's query,
+  and nothing else's.** It is a live input only on those two screens; on any
+  other it is a button that goes to the library first, so the track list's
+  filter never shows in the header as if it were a library search. Under the
+  folders it lists core's `search` hits for the same query, and a track
+  opened from there leaves `fromFound` empty, so Esc comes back to the
+  library rather than to a search screen nobody visited. The box gives the
+  keys back on blur, or `ui.typing` stayed set and every key went to it.
+  Nothing tests it; checked in the preview.
+- **A back link goes where Esc goes, and says where that is.** `back.ts`
+  is the one answer for the "← Library" link over a screen and the crumb's
+  first word, so the two cannot disagree with each other or with Esc.
+  Settings and the queue name the screen they return to (a folder, a list,
+  an artist), because "← Library" over a folder's settings went back to the
+  folder. The header's search and Add playlist go to the library through
+  `goLibrary` rather than by replaying Esc, which stopped at an artists query
+  or at the search a folder came from and then did nothing. Nothing tests
+  it; checked in the preview with the mouse alone.
+- **The settings screen draws the rows core marks `desktop`, in core's
+  groups, and the keys walk them in that order.** `settingRows` is the one
+  list, so Enter never changes a row the screen hides or one other than the
+  one drawn under the cursor. The format and the player are picked by name,
+  through `Cmd::FormatTo` and `Cmd::Player`, since walking a list of six to
+  reach one is what the radio group replaces; a name not in `FORMATS` is
+  refused and nothing is written
+  (`a_named_format_is_written_without_the_menu_and_an_unknown_one_is_refused`,
+  `switches the player with Enter` in `screens.test.ts`).
+- **Everyone/Starred is core's.** `artist_rows` takes `starred`, so the
+  filter is the same predicate as the query and the page decides nothing
+  (`starred_only_keeps_the_starred_artists_that_match_the_query`).
+- **An artist's page draws its held releases first, in the order the keys
+  walk.** `release_split` answers both lists, and `releaseRows` is the two
+  joined, so the cursor never jumps between sections the page draws apart
+  (`an_artist_page_lists_what_is_held_first_whatever_its_kind`). The page
+  finds the library's row with `artist_at`, as `*` and `o` do, so a page
+  opened as "Bjork" still shows the star and counts of "Björk". A new-release
+  card opens the page by name, since a starred artist need not have a track
+  here. Nothing tests the page.
+- **Photos are asked for the cards on screen, once each, without `busy`.**
+  `askPictures` sends `Cmd::Pictures` straight to the worker: through `send`,
+  every scroll marked the page busy and gated its keys for a picture. Core
+  answers a name it already knows at once and never asks Deezer twice for
+  one in flight. Nothing on the page tests it.
+- **An album is a tracklist and nothing switches it.** `Run.svelte` draws an
+  album as a masthead and a numbered list, so `w` there is ignored rather
+  than flipping the shared `ui.mode` the library reads. Its Show in Finder
+  and Export send what the library's `O` and `E` send for that folder, so no
+  letter gains a second meaning on the track list. Nothing tests it.
+- **The arrow keys measure the grid the cursor is in.** `columns` reads a
+  `Wall`'s grid or, failing that, the parent of the `.cur` item, because the
+  artists' cards and an artist's sleeves are grids of their own and
+  ArrowDown moved one card sideways there. Nothing tests it; checked in the
+  preview.
+- **No `:has()` in `look.css`.** WebKit before 15.4 lacks it, and the bundle
+  runs from macOS 11, as the `color-mix()` rule above explains. Nothing
+  tests it.
 - **The platform keeps its shortcuts and a focused control keeps its keys.**
   ⌘c is copy, not `c`, which opened the cover question; a bare Shift or Ctrl
   is no keypress, where it dismissed the quit question before the Y of

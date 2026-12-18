@@ -232,6 +232,9 @@ mod tests {
             files: files.iter().map(|f| (f.to_string(), true)).collect(),
             playlist: None,
             kind: None,
+            title: name.to_string(),
+            artist: None,
+            year: None,
         }
     }
 

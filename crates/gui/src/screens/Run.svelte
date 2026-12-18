@@ -1,11 +1,15 @@
 <script lang="ts">
+  import Back from "./Back.svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { press } from "../lib/keys";
   import type { Track } from "../lib/protocol";
   import { app } from "../lib/store.svelte";
   import { markSeen, seen } from "../lib/tips";
-  import { askThumbs, label, names, tone, ui, word, working } from "../lib/ui.svelte";
+  import { clock } from "../lib/run";
+  import { ago } from "../lib/wall";
+  import { askThumbs, canCommand, label, names, REVEAL, send, tone, ui, word, working } from "../lib/ui.svelte";
+  import Art from "./Art.svelte";
   import FilterBox from "./FilterBox.svelte";
   import Icon from "./Icon.svelte";
   import TrackRow from "./TrackRow.svelte";
@@ -46,26 +50,62 @@
   });
 
   const narrowed = $derived(!!ui.filter || m.review);
+
+  // An album reads as a record: its sleeve and what can be done with it, then a numbered tracklist. A playlist
+  // keeps the wall, since each of its tracks has its own sleeve.
+  const shelf = $derived(m.library.find((s) => s.path === m.folder) ?? null);
+  const album = $derived(shelf?.kind === "Album");
+  const looks = $derived(m.tracks.filter((t) => word(t.status)?.look).length);
+  const minutes = $derived(Math.round(m.tracks.reduce((n, t) => n + t.duration, 0) / 60));
+  const meta = $derived(shelf ? [shelf.year, `${m.tracks.length} ${m.tracks.length === 1 ? "track" : "tracks"}`, minutes ? `${minutes} min` : null, shelf.synced ? `synced ${ago(shelf.synced)}` : "never synced"].filter(Boolean).join(" · ") : "");
+  const can = $derived(canCommand());
+  const flag = (t: Track) => (word(t.status)?.look || ["Failed", "Gone"].includes(t.status) ? label(t.status) : "");
   const errorLine = (line: string) => (line.includes("ERROR") ? "error" : line.includes("WARNING") ? "warn" : "");
   const pad = (n: number) => String(n).padStart(2, "0");
 </script>
 
 <section class="view walled">
   <div class="look">
+    <Back />
+    {#if album && shelf}
+      <header class="masthead album">
+        <span class="sleeve"><Art {shelf} /></span>
+        <div class="words">
+          <span class="kicker">Album</span>
+          <h1>{shelf.title || shelf.name}</h1>
+          <div>{#if shelf.artist}<b>{shelf.artist}</b>{" · "}{/if}<span class="muted">{meta}</span></div>
+          <div class="acts">
+            {#if m.playback.playable}<button class="go" disabled={!can} onclick={() => press("p")}>▶ Play</button>{/if}
+            <button class="pill" disabled={!can} onclick={() => press("S")}>Sync</button>
+            <button class="pill" disabled={!can} onclick={() => void send({ Reveal: shelf.path })}>{REVEAL}</button>
+            <button class="pill" disabled={!can} onclick={() => void send({ Export: { Folder: shelf.path } })}>Export</button>
+          </div>
+        </div>
+      </header>
+      {#if looks && done}
+        <div class="look-bar">
+          <b>{looks} {looks === 1 ? "track needs" : "tracks need"} a look</b>
+          <span class="muted">{m.review ? "Showing only those." : "Nothing confirmed their tags."}</span>
+          <button onclick={() => press("v")}>{m.review ? "Show all" : "Review"}</button>
+        </div>
+      {/if}
+      {#if ui.typing || ui.filter}
+        <div class="toolbar"><FilterBox bind:value={ui.filter} typing={ui.typing} placeholder="filter tracks" count={narrowed ? `${shown.length} of ${m.tracks.length}` : ""} /></div>
+      {/if}
+    {:else}
     <div class="toolbar">
-      <div class="seg3" role="group" aria-label="review">
-        <button class:on={!m.review} title="all" aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}><Icon name="all" /></button>
-        <button class:on={m.review} title="worth a look" aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}><Icon name="missing" /></button>
+      <div class="seg" role="group" aria-label="Show">
+        <button class:on={!m.review} aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}>All</button>
+        <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Needs a look</button>
       </div>
       <div class="seg3" role="group" aria-label="view">
         <button class:on={ui.mode === "tiles"} title="tiles" aria-pressed={ui.mode === "tiles"} onclick={() => (ui.mode = "tiles")}><Icon name="library" /></button>
         <button class:on={ui.mode === "list"} title="list" aria-pressed={ui.mode === "list"} onclick={() => (ui.mode = "list")}><Icon name="list" /></button>
       </div>
-      <div class="seg3" role="group" aria-label="next">
-        <button title="next unconfirmed" disabled={ui.typing} onclick={() => press("n")}><Icon name="open" /></button>
-      </div>
+      <button class="pill" disabled={ui.typing} onclick={() => press("n")}>Next to check</button>
       <FilterBox bind:value={ui.filter} typing={ui.typing} placeholder="filter tracks" count={narrowed ? `${shown.length} of ${m.tracks.length}` : ""} />
     </div>
+    {/if}
     {#if showTip}
       <div class="card tip">
         <div>
@@ -79,7 +119,20 @@
         <button onclick={gotIt}>Got it</button>
       </div>
     {/if}
-    {#if shown.length}
+    {#if shown.length && album}
+      <Wall at={String(m.cursor ?? "")} list>
+        {#snippet head()}<tr><th>#</th><th>Title</th><th></th><th class="n">Time</th></tr>{/snippet}
+        {#each shown as t (t.index)}
+          {@const [title, artist] = names(t)}
+          <tr class="tracklist" class:cur={t.index === m.cursor} data-k={t.index} onclick={() => pick(t)}>
+            <td class="a">{#if m.marked.includes(t.index)}<span title="marked"><Icon name="mark" /></span>{:else}{t.index}{/if}</td>
+            <td><span class="t">{title}</span>{#if artist && artist !== shelf?.artist} <span class="a">{artist}</span>{/if}</td>
+            <td class="status" style:color={tone(t.status)}>{flag(t)}</td>
+            <td class="a n">{clock(t.duration)}</td>
+          </tr>
+        {/each}
+      </Wall>
+    {:else if shown.length}
       <Wall at={String(m.cursor ?? "")} list={ui.mode === "list"}>
         {#snippet head()}<tr><th>#</th><th></th><th>track</th><th>confidence</th><th>status</th><th>source</th><th>length</th></tr>{/snippet}
         {#each shown as t (t.index)}

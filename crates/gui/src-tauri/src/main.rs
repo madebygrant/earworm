@@ -412,6 +412,12 @@ fn next_icons(icons: earworm_core::icons::Icons) -> earworm_core::icons::Icons {
     icons.next()
 }
 
+/// The player after this one, for the settings row.
+#[tauri::command]
+fn next_player(player: earworm_core::player::Choice) -> earworm_core::player::Choice {
+    player.next()
+}
+
 /// The command-line flag that holds a switch, for saying why the settings screen cannot change it.
 #[tauri::command]
 fn switch_flag(key: String) -> String {
@@ -607,13 +613,18 @@ fn search(library: Vec<Shelf>, query: String, only: Option<Kind>) -> Search {
 }
 
 #[tauri::command]
-fn artist_rows(rows: Vec<ArtistRow>, query: String) -> Vec<usize> {
-    view::artist_rows(&rows, &query)
+fn artist_rows(rows: Vec<ArtistRow>, query: String, starred: bool) -> Vec<usize> {
+    view::artist_rows(&rows, &query, starred)
 }
 
 #[tauri::command]
 fn release_rows(rows: Vec<AlbumRow>, all_kinds: bool) -> Vec<usize> {
     view::release_rows(&rows, all_kinds)
+}
+
+#[tauri::command]
+fn release_split(rows: Vec<AlbumRow>, all_kinds: bool) -> (Vec<usize>, Vec<usize>) {
+    view::release_split(&rows, all_kinds)
 }
 
 /// Which tracks a marking key takes, as the terminal's `a`, `m` and artist keys choose them.
@@ -694,6 +705,17 @@ fn counts(tracks: Vec<Track>) -> Vec<(Status, usize)> {
 fn next_kind(only: Option<Kind>) -> (Option<Kind>, &'static str) {
     let next = view::next_kind(only);
     (next, view::kind_label(next))
+}
+
+// The settings screen shows every choice at once, so it asks core for the lists the keys walk.
+#[tauri::command]
+fn formats() -> Vec<(&'static str, &'static str)> {
+    earworm_core::config::FORMATS.iter().map(|(name, ext, _)| (*name, *ext)).collect()
+}
+
+#[tauri::command]
+fn players() -> Vec<(earworm_core::player::Choice, &'static str)> {
+    earworm_core::player::Choice::ALL.iter().map(|c| (*c, c.label())).collect()
 }
 
 #[tauri::command]
@@ -833,8 +855,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start, send, answer, stop, theme_next, cheat, rows, shelf_rows, search, artist_rows,
-            release_rows, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
-            pick_changes, earned, shown, next_icons, switch_flag, lead_artist, new_titles, artist_at, next_kind, next_sort, probe, tools, latest, acoustid_key, quit,
+            release_rows, release_split, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
+            pick_changes, earned, shown, next_icons, next_player, switch_flag, lead_artist, new_titles, artist_at, next_kind, next_sort, formats, players, probe, tools, latest, acoustid_key, quit,
             enqueue, enqueue_fields, paste_links, unqueue, clear_queue
         ])
         .build(tauri::generate_context!())

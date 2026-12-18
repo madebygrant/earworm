@@ -20,6 +20,15 @@ export function kindWord(s: Shelf): string {
   return s.kind === "Album" ? "album" : s.kind === "Custom" ? "custom playlist" : s.url ? "playlist" : "not downloaded by earworm";
 }
 
+// A tile's one badge, only where it says something an album's sleeve would not: missing tracks, or that the
+// folder is a playlist. An album says nothing.
+export function badge(s: Shelf): [string, string] | null {
+  if (s.kind !== "Custom" && s.missing > 0) return [`${s.missing} missing`, "warn"];
+  if (s.kind === "Custom") return ["Custom playlist", "muted"];
+  if (s.kind !== "Album" && s.url) return ["Playlist", "muted"];
+  return null;
+}
+
 export function kindIcon(s: Shelf): IconName {
   return s.kind === "Album" ? "album" : s.kind === "Custom" ? "custom" : s.url ? "playlist" : "adopted";
 }

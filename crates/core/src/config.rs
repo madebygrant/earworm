@@ -157,6 +157,7 @@ pub struct FileConfig {
     pub extra: Option<Vec<String>>,
     pub acoustid_key: Option<String>,
     pub icons: Option<String>,
+    pub player: Option<String>,
     pub theme: Option<String>,
     /// Field name to `#rrggbb`, painted on top of whichever theme is named. A
     /// map rather than a struct so the error can name the field that was
@@ -247,32 +248,45 @@ pub enum Source {
     Env,
 }
 
+/// Which section of the desktop's settings a setting sits in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Group {
+    Downloads,
+    Identify,
+    Extras,
+    Appearance,
+    App,
+}
+
 /// An on/off setting: its config key, the flag that turns it off, and what it does.
+// `label` is the desktop's name for it; the terminal shows `key`, which is what the file and the flag spell.
 pub struct Switch {
     pub key: &'static str,
     pub flag: &'static str,
     pub what: &'static str,
     pub when: When,
+    pub label: &'static str,
+    pub group: Group,
 }
 
 // The settings screen's switches, in its order. `FileConfig::switch` and `Config::switch` read each by key.
 pub const SWITCHES: [Switch; 16] = [
-    Switch { key: "convert", flag: "no_convert", what: "tracks on disk follow the format when their playlist syncs", when: When::NextRun },
-    Switch { key: "pick", flag: "no_pick", what: "stop to choose tracks before a download", when: When::NextRun },
-    Switch { key: "lookup", flag: "no_lookup", what: "identify tracks with AcoustID and Deezer", when: When::NextRun },
-    Switch { key: "apple", flag: "no_apple", what: "try Apple Music when Deezer finds nothing", when: When::NextRun },
-    Switch { key: "parse", flag: "no_parse", what: "read artist and title out of the video title", when: When::NextRun },
-    Switch { key: "fix", flag: "no_fix", what: "ask about tracks nothing could confirm", when: When::NextRun },
-    Switch { key: "rename", flag: "no_rename", what: "rename files from the corrected tags", when: When::NextRun },
-    Switch { key: "album", flag: "no_album", what: "fill an empty album tag with the playlist name", when: When::NextRun },
-    Switch { key: "cover", flag: "no_cover", what: "fetch and embed cover art", when: When::NextRun },
-    Switch { key: "m3u8", flag: "no_m3u8", what: "write an .m3u8 beside the tracks", when: When::NextRun },
-    Switch { key: "loudness", flag: "no_loudness", what: "write ReplayGain and R128 loudness tags", when: When::NextRun },
-    Switch { key: "lyrics", flag: "no_lyrics", what: "fetch lyrics from LRCLIB", when: When::NextRun },
-    Switch { key: "notify", flag: "no_notify", what: "ring the bell when a long run finishes", when: When::Now },
-    Switch { key: "intro", flag: "no_intro", what: "the opening animation", when: When::NextStart },
-    Switch { key: "update_check", flag: "no_update_check", what: "ask GitHub once a day for a newer release", when: When::NextStart },
-    Switch { key: "achievements", flag: "no_achievements", what: "announce and remember achievements", when: When::NextStart },
+    Switch { key: "convert", flag: "no_convert", what: "tracks on disk follow the format when their playlist syncs", when: When::NextRun , label: "Convert existing tracks", group: Group::Downloads },
+    Switch { key: "pick", flag: "no_pick", what: "stop to choose tracks before a download", when: When::NextRun , label: "Choose tracks before downloading", group: Group::Downloads },
+    Switch { key: "lookup", flag: "no_lookup", what: "identify tracks with AcoustID and Deezer", when: When::NextRun , label: "Identify tracks by their sound", group: Group::Identify },
+    Switch { key: "apple", flag: "no_apple", what: "try Apple Music when Deezer finds nothing", when: When::NextRun , label: "Try Apple Music too", group: Group::Identify },
+    Switch { key: "parse", flag: "no_parse", what: "read artist and title out of the video title", when: When::NextRun , label: "Read artist and title from the video title", group: Group::Identify },
+    Switch { key: "fix", flag: "no_fix", what: "ask about tracks nothing could confirm", when: When::NextRun , label: "Ask about unconfirmed tracks", group: Group::Identify },
+    Switch { key: "rename", flag: "no_rename", what: "rename files from the corrected tags", when: When::NextRun , label: "Rename files from their tags", group: Group::Identify },
+    Switch { key: "album", flag: "no_album", what: "fill an empty album tag with the playlist name", when: When::NextRun , label: "Fill a missing album name", group: Group::Identify },
+    Switch { key: "cover", flag: "no_cover", what: "fetch and embed cover art", when: When::NextRun , label: "Cover art", group: Group::Extras },
+    Switch { key: "m3u8", flag: "no_m3u8", what: "write an .m3u8 beside the tracks", when: When::NextRun , label: "Playlist file", group: Group::Extras },
+    Switch { key: "loudness", flag: "no_loudness", what: "write ReplayGain and R128 loudness tags", when: When::NextRun , label: "Loudness tags", group: Group::Extras },
+    Switch { key: "lyrics", flag: "no_lyrics", what: "fetch lyrics from LRCLIB", when: When::NextRun , label: "Lyrics", group: Group::Extras },
+    Switch { key: "notify", flag: "no_notify", what: "ring the bell when a long run finishes", when: When::Now , label: "Ring when a long run finishes", group: Group::App },
+    Switch { key: "intro", flag: "no_intro", what: "the opening animation", when: When::NextStart , label: "Opening animation", group: Group::App },
+    Switch { key: "update_check", flag: "no_update_check", what: "ask GitHub once a day for a newer release", when: When::NextStart , label: "Check for updates", group: Group::App },
+    Switch { key: "achievements", flag: "no_achievements", what: "announce and remember achievements", when: When::NextStart , label: "Achievements", group: Group::App },
 ];
 
 // One list of the switch fields for the three lookups by key. `SWITCHES` carries the rest of each, and a test
@@ -310,12 +324,16 @@ macro_rules! switches {
 
 switches!(convert, loudness, lyrics, parse, m3u8, cover, lookup, apple, fix, rename, album, pick, intro, notify, update_check, achievements);
 
+// Settings the desktop has no use for: it marks kinds with its own icons, and has no intro or bell.
+const TERMINAL_ONLY: [&str; 3] = ["icons", "intro", "notify"];
+
 /// What the settings screen lists and what Enter does to it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Value {
     Switch(bool),
     Format(String),
     Icons(crate::icons::Icons),
+    Player(crate::player::Choice),
     // Read off the UI's palette when drawn, never copied: `^t` changes it without the worker knowing.
     Theme,
     /// Changed only in the file or on the command line.
@@ -329,6 +347,10 @@ pub struct Row {
     pub source: Source,
     pub what: String,
     pub when: When,
+    pub label: String,
+    pub group: Group,
+    /// False for what only the terminal draws, which the desktop's settings leave out.
+    pub desktop: bool,
 }
 
 /// The palette earworm has always drawn in, and the first stop on the `^t`
@@ -595,6 +617,10 @@ pub fn save_icons(path: &std::path::Path, icons: crate::icons::Icons) -> Result<
     save_key(path, "icons", &format!("\"{}\"", icons.name()))
 }
 
+pub fn save_player(path: &std::path::Path, player: crate::player::Choice) -> Result<()> {
+    save_key(path, "player", &format!("\"{}\"", player.name()))
+}
+
 /// Writes one key back in place, leaving comments and every other line as
 /// they were: the file is hand-edited, and rewriting it from the parsed
 /// struct would drop the comments and flatten the formatting.
@@ -824,6 +850,8 @@ pub struct Config {
        reads it off the UI's own state. */
     pub theme: Palette,
     pub icons: crate::icons::Icons,
+    /// What `p` and the finish menu's play row hand the playlist to.
+    pub player: crate::player::Choice,
     /* What it is called, tracked beside the colours rather than derived from
        them: a `[colors]` table makes the palette match no entry in the
        registry, and the walk still has to know where it is. */
@@ -894,6 +922,7 @@ impl Config {
         };
         sources.insert("format", either(cli.format.is_some(), file.format.is_some()));
         sources.insert("icons", either(false, file.icons.is_some()));
+        sources.insert("player", either(false, file.player.is_some()));
         sources.insert("theme", either(cli.theme.is_some(), file.theme.is_some()));
         sources.insert("dir", either(given("dir"), file.dir.is_some()));
         sources.insert("extra", either(!cli.extra.is_empty(), file.extra.is_some()));
@@ -946,6 +975,13 @@ impl Config {
                 anyhow::anyhow!("unknown icons \"{name}\", expected one of {}", crate::icons::NAMES)
             })?,
         };
+        let player = match file.player.as_deref() {
+            None => crate::player::Choice::default(),
+            Some(name) => crate::player::Choice::parse(name).ok_or_else(|| {
+                let known: Vec<&str> = crate::player::Choice::ALL.iter().map(|c| c.name()).collect();
+                anyhow::anyhow!("unknown player \"{name}\", expected one of {}", known.join(", "))
+            })?,
+        };
         let themes = registry(file.themes.as_ref())?;
         let (theme_name, palette, theme_warnings) = theme(
             &themes,
@@ -992,6 +1028,7 @@ impl Config {
             tools,
             theme: palette,
             icons,
+            player,
             theme_name,
             themes,
             theme_warnings,
@@ -1011,20 +1048,30 @@ impl Config {
     /// Every setting, as the settings screen lists it.
     pub fn rows(&self) -> Vec<Row> {
         let source = |key: &str| self.sources.get(key).copied().unwrap_or(Source::Default);
-        let row = |key: &'static str, value: Value, what: &'static str, when: When| Row { key: key.into(), value, source: source(key), what: what.into(), when };
+        let row = |key: &'static str, value: Value, what: &'static str, when: When, label: &'static str, group: Group| Row {
+            key: key.into(),
+            value,
+            source: source(key),
+            what: what.into(),
+            when,
+            label: label.into(),
+            group,
+            desktop: !TERMINAL_ONLY.contains(&key),
+        };
         let mut rows = vec![
-            row("format", Value::Format(self.format.clone()), "the format new downloads arrive in", When::NextRun),
-            row("theme", Value::Theme, "the colours, which ^t also walks", When::Now),
-            row("icons", Value::Icons(self.icons), "how the library marks albums and playlists", When::Now),
+            row("format", Value::Format(self.format.clone()), "the format new downloads arrive in", When::NextRun, "Audio format", Group::Downloads),
+            row("theme", Value::Theme, "the colours, which ^t also walks", When::Now, "Theme", Group::Appearance),
+            row("icons", Value::Icons(self.icons), "how the library marks albums and playlists", When::Now, "Library icons", Group::Appearance),
+            row("player", Value::Player(self.player), "what plays a playlist: cliamp, or the app the system opens playlists with", When::Now, "Player", Group::App),
         ];
-        rows.extend(SWITCHES.iter().map(|s| row(s.key, Value::Switch(self.switch(s.key).unwrap_or_default()), s.what, s.when)));
+        rows.extend(SWITCHES.iter().map(|s| row(s.key, Value::Switch(self.switch(s.key).unwrap_or_default()), s.what, s.when, s.label, s.group)));
         // The key itself is never shown: this screen can be on somebody else's screen share.
         let key = if self.acoustid_key.is_some() { "set" } else { "not set" };
         let extra = if self.extra.is_empty() { "none".to_string() } else { self.extra.join(" ") };
         rows.extend([
-            row("dir", Value::Fixed(self.dir.display().to_string()), "where playlists are downloaded", When::NextStart),
-            row("acoustid_key", Value::Fixed(key.into()), "the AcoustID key for identifying tracks", When::NextStart),
-            row("extra", Value::Fixed(extra), "arguments passed to yt-dlp", When::NextStart),
+            row("dir", Value::Fixed(self.dir.display().to_string()), "where playlists are downloaded", When::NextStart, "Library folder", Group::Downloads),
+            row("acoustid_key", Value::Fixed(key.into()), "the AcoustID key for identifying tracks", When::NextStart, "AcoustID key", Group::Identify),
+            row("extra", Value::Fixed(extra), "arguments passed to yt-dlp", When::NextStart, "Extra yt-dlp arguments", Group::Downloads),
         ]);
         rows
     }
@@ -1134,6 +1181,23 @@ mod tests {
         assert_eq!(cfg.brief(), want.map(|(k, v)| (k.to_string(), v.to_string())));
     }
 
+    // A player named wrong would otherwise be found out only when `p` handed a playlist to nothing.
+    #[test]
+    fn the_player_defaults_to_cliamp_and_is_saved_by_name() {
+        use crate::player::Choice;
+        assert_eq!(build("", &[]).player, Choice::Cliamp);
+        assert_eq!(build("player = \"system\"\n", &[]).player, Choice::System);
+        let err = refuse("player = \"winamp\"\n", &[]);
+        assert!(err.contains("unknown player \"winamp\"") && err.contains("cliamp, system"), "{err}");
+        let file = temp("player");
+        save_player(std::path::Path::new(&file.path), Choice::System).unwrap();
+        let cfg = build_at(&file.path);
+        assert_eq!((cfg.player, cfg.sources["player"]), (Choice::System, Source::File));
+        for choice in Choice::ALL {
+            assert_eq!(Choice::parse(choice.name()), Some(choice));
+        }
+    }
+
     #[test]
     fn icons_default_to_symbols_and_an_unknown_tier_stops_the_start() {
         assert_eq!(build("", &[]).icons, crate::icons::Icons::Symbols);
@@ -1202,6 +1266,20 @@ mod tests {
             assert_eq!(build_at(&file.path).switch(switch.key), Some(true), "{} did not survive a restart", switch.key);
         }
         assert!(save_switch(path, "colors", true).is_err(), "wrote a key that is not a switch");
+    }
+
+    // A key misspelt in `TERMINAL_ONLY` would quietly leave its setting on the desktop.
+    #[test]
+    fn every_setting_has_a_label_and_the_terminal_only_ones_exist() {
+        let rows = build("", &[]).rows();
+        for row in &rows {
+            assert!(!row.label.is_empty(), "{} has no label", row.key);
+        }
+        for key in TERMINAL_ONLY {
+            let row = rows.iter().find(|r| r.key == key).unwrap_or_else(|| panic!("{key} is not a setting"));
+            assert!(!row.desktop, "{key}");
+        }
+        assert!(rows.iter().find(|r| r.key == "cover").unwrap().desktop);
     }
 
     #[test]

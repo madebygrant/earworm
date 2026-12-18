@@ -2,7 +2,7 @@
 // cursors and which screen is up are kept here, as the terminal's `App` keeps them.
 import { invoke } from "@tauri-apps/api/core";
 import type { Cmd, Pick } from "./commands";
-import type { AlbumRow, Found, Hit, PickRow, Prize, RelatedRow, Shelf, TopRow } from "./protocol";
+import type { AlbumRow, Found, Hit, PickRow, Prize, RelatedRow, SettingRow, Shelf, TopRow } from "./protocol";
 import { firstScreen, type View } from "./reducer";
 import { app, flash } from "./store.svelte";
 import { say, send, ui } from "./ui.svelte";
@@ -40,6 +40,8 @@ export const screens = $state({
   // Esc on the picker would lose marks, so it asks first.
   discard: false,
   artistQuery: "",
+  // The artists screen's Everyone/Starred choice, which core's `artist_rows` applies.
+  artistStarred: false,
   artistTyping: false,
   artistRows: [] as number[],
   // Each artist row's new releases by title, matched as core matches an artist.
@@ -51,6 +53,8 @@ export const screens = $state({
   topAt: 0,
   relatedAt: 0,
   allKinds: false,
+  // How many of `releaseRows` are held, which the page draws under "In your library".
+  heldCount: 0,
   // Pages left for a related artist's, so Esc walks back through them.
   back: [] as string[],
   topAsked: false,
@@ -275,10 +279,21 @@ export function customRow() {
 // ---- artists (`b`) and an artist's page
 
 export async function artistsRefresh() {
-  screens.artistRows = await invoke<number[]>("artist_rows", { rows: m().artists.rows, query: screens.artistQuery });
+  screens.artistRows = await invoke<number[]>("artist_rows", { rows: m().artists.rows, query: screens.artistQuery, starred: screens.artistStarred });
   screens.artistNew = await invoke<string[][]>("new_titles", { rows: m().artists.rows, fresh: m().newReleases });
   const names = screens.artistRows.map((at) => m().artists.rows[at]?.name);
   if (!names.includes(screens.artist ?? "")) screens.artist = names[0] ?? null;
+}
+
+// Straight to the worker, since `send` would mark the page busy. Core forgets a failed lookup, so a name still
+// without a photo is asked again a minute on, which also reaches a spelling asked while another was out.
+const picturesAsked = new Map<string, number>();
+const ASK_AGAIN = 60_000;
+export function askPictures(names: string[], now = Date.now()) {
+  const fresh = names.filter((n) => !(n in m().pictures) && now - (picturesAsked.get(n) ?? -Infinity) >= ASK_AGAIN);
+  if (!fresh.length) return;
+  fresh.forEach((n) => picturesAsked.set(n, now));
+  void invoke("send", { cmd: { Pictures: fresh } });
 }
 
 export function openArtists() {
@@ -295,7 +310,7 @@ export function artistSelected() {
   return m().artists.rows.find((r) => r.name === screens.artist);
 }
 
-function showPage(name: string) {
+export function showPage(name: string) {
   screens.section = "Releases";
   screens.release = null;
   screens.topAt = 0;
@@ -335,7 +350,10 @@ export function pageSection(to?: Section) {
 }
 
 export async function releasesRefresh() {
-  screens.releaseRows = await invoke<number[]>("release_rows", { rows: m().page.rows, allKinds: screens.allKinds });
+  // Held releases first whatever their kind, then the rest the kind choice shows: the order the page draws them.
+  const [held, rest] = await invoke<[number[], number[]]>("release_split", { rows: m().page.rows, allKinds: screens.allKinds });
+  screens.releaseRows = [...held, ...rest];
+  screens.heldCount = held.length;
   const ids = screens.releaseRows.map((at) => m().page.rows[at]?.id);
   if (!ids.includes(screens.release ?? -1)) screens.release = ids[0] ?? null;
 }
@@ -521,11 +539,25 @@ export function leaveSettings() {
   go(screens.settingsBack);
 }
 
+export const GROUPS: [SettingRow["group"], string][] = [["Downloads", "Downloads"], ["Identify", "Identifying tracks"], ["Extras", "Extras"], ["Appearance", "Appearance"], ["App", "App"]];
+
+// The rows the desktop draws, in its groups' order, which is also the order the keys walk.
+export function settingRows(): SettingRow[] {
+  const rows = m().settings.rows.filter((r) => r.desktop);
+  return GROUPS.flatMap(([group]) => rows.filter((r) => r.group === group));
+}
+
+type SettingValue = "Theme" | { Switch: boolean } | { Format: string } | { Icons: string } | { Player: "cliamp" | "system" } | { Fixed: string };
+
 // Enter on a setting. Only through the worker and only while it is idle; a flag or the file holds some.
 export async function changeSetting(walkTheme: () => Promise<void>) {
-  const row = m().settings.rows[screens.settingsAt];
-  if (!row) return;
-  const value = row.value as "Theme" | { Switch: boolean } | { Format: string } | { Icons: string } | { Fixed: string };
+  const row = settingRows()[screens.settingsAt];
+  if (row) await setSetting(row, walkTheme);
+}
+
+// `to` names a format or player outright, as the screen's choices do; without it the value walks on, as Enter does.
+export async function setSetting(row: SettingRow, walkTheme: () => Promise<void>, to?: string) {
+  const value = row.value as SettingValue;
   if (value === "Theme") return walkTheme();
   if (typeof value === "object" && "Fixed" in value) {
     const from = row.source === "Flag" ? (row.key === "extra" ? "the arguments after -- on the command line" : `--${row.key.replace(/_/g, "-")} on the command line`)
@@ -536,8 +568,9 @@ export async function changeSetting(walkTheme: () => Promise<void>) {
   const running = m().done === null && m().tracks.length > 0;
   if (m().busy || running || m().prompt) return say("settings change once the run is over");
   if ("Switch" in value) void send({ Switch: [row.key, !value.Switch] });
-  else if ("Format" in value) void send("Format");
+  else if ("Format" in value) void send(to ? { FormatTo: to } : "Format");
   else if ("Icons" in value) void send({ Icons: await invoke<string>("next_icons", { icons: value.Icons }) });
+  else if ("Player" in value) void send({ Player: (to as "cliamp" | "system" | undefined) ?? await invoke<"cliamp" | "system">("next_player", { player: value.Player }) });
 }
 
 // ---- achievements

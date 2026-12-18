@@ -14,6 +14,9 @@ export interface Tool {
   fix: string;
 }
 
+// The Linux builds have no Finder, and their file manager goes by many names.
+export const REVEAL = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? "Show in Finder" : "Show folder";
+
 export const ui = $state({
   /** Tiles or the list, on `w`. */
   mode: "tiles" as "tiles" | "list",

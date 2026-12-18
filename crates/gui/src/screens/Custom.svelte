@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Back from "./Back.svelte";
   import { app } from "../lib/store.svelte";
   import Wall from "./Wall.svelte";
 
@@ -12,6 +13,7 @@
 
 <section class="view walled">
   <div class="look">
+    <Back />
     <div class="toolbar">
       <span class="sum">{c.rows.length} {c.rows.length === 1 ? "track" : "tracks"} from {folders} {folders === 1 ? "folder" : "folders"}{#if missing}, <span class="warn">{missing} missing</span>{/if}</span>
     </div>
