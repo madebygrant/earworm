@@ -18,6 +18,13 @@ export function hints(m: State): [string, string][] {
   return keys;
 }
 
+// Play goes while Kurodeck is closed, so the bar says why: not before the first poll, nor while working, when the
+// worker is not polling and the answer is stale.
+export function kurodeckOff(m: State): boolean {
+  const kurodeck = m.settings.rows.some((r) => r.key === "player" && (r.value as { Player?: string }).Player === "kurodeck");
+  return kurodeck && m.polled && !m.playback.playable && !working();
+}
+
 function screenKeys(m: State): [string, string][] {
   if (m.picking !== null) return [["space", "mark"], ["m", "same status"], ["a", "all"], ["i", "invert"], ["enter", "download"], ["esc", "none"]];
   if (m.view === "Library") return [["enter", "open"], ["n", "add playlist"], ["/", "search"], ["t", "all tracks"]];

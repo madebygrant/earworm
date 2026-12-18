@@ -180,21 +180,23 @@ pub const NEON: Palette = Palette {
     stop: 0.76,
 };
 
-// The desktop app's default: a neutral grey ground with no hue of its own, so cover art carries the
-// colour. Periwinkle chrome keeps it apart from cool's steel blue.
+// The desktop app's default when no theme is set: a near-black ground with no hue of its own, so cover art
+// carries the colour.
 pub const GRAPHITE: Palette = Palette {
-    text: Color::Rgb(241, 242, 244),
-    accent: Color::Rgb(157, 183, 255),
-    cursor: Color::Rgb(124, 221, 178),
-    warn: Color::Rgb(245, 184, 103),
-    error: Color::Rgb(255, 143, 135),
-    muted: Color::Rgb(160, 166, 178),
-    rule: Color::Rgb(78, 82, 92),
-    surface: Color::Rgb(38, 42, 49),
-    unsure: Color::Rgb(185, 190, 200),
-    ink: Color::Rgb(22, 24, 29),
-    near: (29, 32, 38),
-    far: (18, 20, 24),
+    text: Color::Rgb(237, 235, 230),
+    // Amber for what to act on and teal for what is done.
+    accent: Color::Rgb(242, 184, 75),
+    cursor: Color::Rgb(111, 211, 201),
+    warn: Color::Rgb(255, 154, 118),
+    error: Color::Rgb(255, 128, 128),
+    muted: Color::Rgb(163, 160, 154),
+    rule: Color::Rgb(70, 70, 76),
+    surface: Color::Rgb(26, 26, 29),
+    unsure: Color::Rgb(216, 190, 150),
+    ink: Color::Rgb(26, 20, 6),
+    // Near-black and nearly flat: a gradient behind the sleeves would tint every one of them.
+    near: (20, 20, 23),
+    far: (12, 12, 14),
     stop: 0.76,
 };
 

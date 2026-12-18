@@ -47,6 +47,11 @@ const SPLIT: &str = "#split";
 // Chapter ids are positions, so these spans are what says whether the chapter at a position is still the one cut.
 const CHAPTER: &str = "#chapter";
 
+/// One line per track nothing confirmed: `#unsure`, a tab, the id, a space and how sure (`kept`, `weak`,
+/// `nomatch`).
+// Only a live run knew which tracks were guesses, so a folder opened later called every one of them settled.
+const UNSURE: &str = "#unsure";
+
 /// Marks an id earworm invented rather than one YouTube gave it.
 /* A folder earworm did not download has no video ids, and the first edit in
    one has to write a sidecar all the same. An invented id that looked like a
@@ -291,6 +296,8 @@ pub struct Sidecar {
     pub splits: Vec<String>,
     /// Chapter id with the span it was cut from.
     pub chapters: Vec<(String, f64, f64)>,
+    /// Id and how sure, for the tracks on disk that nothing confirmed.
+    pub unsure: Vec<(String, String)>,
     /// In the order the file holds them, files that have since been deleted
     /// included. `read` drops both the order and the deleted ones.
     pub entries: Vec<(String, PathBuf)>,
@@ -308,6 +315,7 @@ struct Headers {
     isrcs: Vec<(String, String)>,
     splits: Vec<String>,
     chapters: Vec<(String, f64, f64)>,
+    unsure: Vec<(String, String)>,
 }
 
 impl Headers {
@@ -324,6 +332,7 @@ impl Headers {
             isrcs: was.isrcs.clone(),
             splits: was.splits.clone(),
             chapters: was.chapters.clone(),
+            unsure: was.unsure.clone(),
         }
     }
 }
@@ -339,6 +348,7 @@ pub fn load(folder: &Path) -> Sidecar {
         isrcs: Vec::new(),
         splits: Vec::new(),
         chapters: Vec::new(),
+        unsure: Vec::new(),
         entries: Vec::new(),
     };
     let Ok(text) = std::fs::read_to_string(path(folder)) else {
@@ -359,6 +369,11 @@ pub fn load(folder: &Path) -> Sidecar {
                 }
             }
             SPLIT => found.splits.push(value.trim().to_string()),
+            UNSURE => {
+                if let Some((id, how)) = value.trim().split_once(' ') {
+                    found.unsure.push((id.to_string(), how.trim().to_string()));
+                }
+            }
             CHAPTER => {
                 let mut parts = value.split_whitespace();
                 if let (Some(id), Some(start), Some(end)) = (parts.next(), parts.next(), parts.next())
@@ -457,6 +472,22 @@ pub fn set_isrcs(folder: &Path, found: &[(String, String)]) -> std::io::Result<(
     }
     let headers = Headers {
         isrcs,
+        ..Headers::of(&was)
+    };
+    body(folder, &headers, was.entries.into_iter())
+}
+
+/// Replaces the record of which tracks nothing confirmed. Only ids that still have an entry are kept.
+// Called after the entries are written, like `set_isrcs`, since that rewrite decides which ids remain.
+pub fn set_unsure(folder: &Path, unsure: Vec<(String, String)>) -> std::io::Result<()> {
+    let was = load(folder);
+    let mut unsure = unsure;
+    unsure.retain(|(id, _)| was.entries.iter().any(|(entry, _)| entry == id));
+    if unsure == was.unsure {
+        return Ok(());
+    }
+    let headers = Headers {
+        unsure,
         ..Headers::of(&was)
     };
     body(folder, &headers, was.entries.into_iter())
@@ -564,6 +595,9 @@ fn body(
     for (id, start, end) in headers.chapters.iter().filter(|(id, _, _)| !id.contains(['\t', '\n', ' '])) {
         body.push_str(&format!("{CHAPTER}\t{id} {start:.2} {end:.2}\n"));
     }
+    for (id, how) in headers.unsure.iter().filter(|(id, how)| !id.contains(['\t', '\n', ' ']) && !how.contains(['\t', '\n', ' '])) {
+        body.push_str(&format!("{UNSURE}\t{id} {how}\n"));
+    }
     for (id, file) in entries {
         let Some(name) = file.file_name().map(|n| n.to_string_lossy().to_string()) else {
             continue;
@@ -586,6 +620,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    // Kept through a tag edit's rewrite and a sync's, and dropped for a track whose entry has gone.
+    #[test]
+    fn the_unsure_lines_survive_every_writer_and_name_only_tracks_still_listed() {
+        let dir = scratch("unsure");
+        let (a, b) = (dir.join("01 - A.opus"), dir.join("02 - B.opus"));
+        std::fs::write(&a, "x").unwrap();
+        std::fs::write(&b, "x").unwrap();
+        let both = || [("vidA".to_string(), a.clone()), ("vidB".to_string(), b.clone())].into_iter();
+        write(&dir, "u", both()).unwrap();
+        set_unsure(&dir, vec![("vidA".into(), "weak".into()), ("ghost".into(), "kept".into())]).unwrap();
+        assert_eq!(load(&dir).unsure, vec![("vidA".to_string(), "weak".to_string())], "an id with no entry was kept");
+        write(&dir, "u", both()).unwrap();
+        write_synced(&dir, "u", both()).unwrap();
+        assert_eq!(load(&dir).unsure, vec![("vidA".to_string(), "weak".to_string())]);
+        assert!(read(&dir).keys().all(|id| !id.starts_with('#')), "the header was read as an entry");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

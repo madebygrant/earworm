@@ -3,7 +3,7 @@
 // out as an effect for the store to run.
 
 import type {
-  AlbumRow, ArtistRow, Kind, Msg, Playback, PlaylistRow, Prompt, RelatedRow, Result, SettingRow, Shelf, Status,
+  AlbumRow, ArtistRow, Candidate, Kind, Msg, Playback, PlaylistRow, Prompt, RelatedRow, Result, SettingRow, Shelf, Status,
   TopRow, Track, Word,
 } from "./protocol";
 import { variant } from "./protocol";
@@ -45,6 +45,8 @@ export interface State {
   playlist: string;
   folder: string | null;
   playback: Playback;
+  /** A `Player` message has come in; until then `playback` is the default, which says nothing can play. */
+  polled: boolean;
   onAir: [string, string[]] | null;
   tracks: Track[];
   logs: string[];
@@ -65,6 +67,10 @@ export interface State {
   review: boolean;
   marked: number[];
   pickHeld: number[];
+  /** What the scan guessed the link is, sent before the pick gate opens. */
+  kindGuess: Kind | null;
+  /** Deezer's other matches for one track, as `Candidates` answered them; null until asked. */
+  candidates: { index: number; rows: Result<Candidate[], string> } | null;
   /** The pick gate's question id while it is open. */
   picking: number | null;
   prompt: { id: number; prompt: Prompt } | null;
@@ -111,6 +117,7 @@ export function initial(statuses: Word[] = []): State {
     playlist: "",
     folder: null,
     playback: { player: "Missing", folder: null, track: null, playing: false, playable: false },
+    polled: false,
     onAir: null,
     tracks: [],
     logs: [],
@@ -127,6 +134,8 @@ export function initial(statuses: Word[] = []): State {
     review: false,
     marked: [],
     pickHeld: [],
+    kindGuess: null,
+    candidates: null,
     picking: null,
     prompt: null,
     pickTracks: null,
@@ -217,7 +226,7 @@ const handlers: Handlers = {
   Flash: (s, text) => say(s, text),
   Playlist: (s, name) => ({ ...s, playlist: name }),
   Folder: (s, folder) => ({ ...s, folder }),
-  Player: (s, playback) => ({ ...s, playback }),
+  Player: (s, playback) => ({ ...s, playback, polled: true }),
   OnAir: (s, onAir) => ({ ...s, onAir }),
   Tracks: (s, tracks) => ({ ...s, tracks }),
   Progress: (s, { index, percent }) =>
@@ -274,6 +283,9 @@ const handlers: Handlers = {
   },
   Picture: (s, { name, url }) => ({ ...s, pictures: { ...s.pictures, [name]: url } }),
   PickHeld: (s, held) => ({ ...s, pickHeld: held }),
+  KindGuess: (s, kindGuess) => ({ ...s, kindGuess }),
+  // For a track still in this run: one asked about before a restart names a row that is gone.
+  Candidates: (s, candidates) => (s.tracks.some((t) => t.index === candidates.index) ? { ...s, candidates } : s),
   Top: (s, { name, rows }) => (s.page.name === name ? { ...s, page: { ...s.page, top: rows } } : s),
   Related: (s, { name, rows }) => (s.page.name === name ? { ...s, page: { ...s.page, related: rows } } : s),
   NewReleases: (s, found) => ({ state: s, effects: [{ Unread: { found, read: s.pagesRead } }] }),
@@ -303,6 +315,8 @@ const handlers: Handlers = {
   Restart: (s) => ({
     ...s,
     searching: false,
+    kindGuess: null,
+    candidates: null,
     done: null,
     tracks: [],
     marked: [],

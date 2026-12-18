@@ -18,6 +18,7 @@ function named(view: View): string {
 // Straight to the library from anywhere it can be reached, without the steps Esc would take on the way.
 export function goLibrary() {
   if (app.model.view === "Settings") sc.leaveSettings();
+  if (app.model.view === "Queue") sc.leaveQueue();
   if (app.model.view === "Tracks") {
     clearFilter();
     sc.screens.fromFound = null;
@@ -57,4 +58,25 @@ export function back(): Back | null {
     default:
       return null;
   }
+}
+
+// Whether a click may take the library from here: never over a question, the pick gate or the picker, and
+// not from a run that is still working, which refuses Esc. Settings is judged by the screen it sits over.
+export function reachable(): boolean {
+  const m = app.model;
+  if (!free()) return false;
+  let at = m.view === "Settings" ? screens.settingsBack : m.view;
+  if (at === "Queue") at = screens.queueBack;
+  if (at === "Pick") return false;
+  if (at === "Artist") return !m.searching;
+  // A narrowed or marked list is cleared by Esc first, with a word, as the keys do; a click would drop it silently.
+  if (at === "Tracks") return !working() && m.library.length > 0 && !ui.filter && !m.review && !m.marked.length;
+  return true;
+}
+
+// Goes to the library, then does what was asked there: the sidebar's kinds and the header's search.
+export async function viaLibrary(then: () => void) {
+  if (!reachable()) return;
+  if (app.model.view !== "Library") goLibrary();
+  if (app.model.view === "Library") then();
 }

@@ -94,26 +94,31 @@
   `tips.test.ts`). The first-run tip shows only for a download this session
   that finished without an error and left tracks to fix, and pressing `v`,
   which is what it asks for, counts as reading it.
-- **The run is a chip, not a pill.** A run starts by syncing a link and is
-  never gone to, so a Run pill was disabled nearly always and read as
-  broken. The reducer keeps the last download in `run`: it starts at the
-  pick gate or the first track in hand, which opening a folder never has,
-  and `Done` closes it with its look and failed counts, since its tracks are
-  gone once another folder is opened. The chip opens that folder again, as
-  Enter on it in the library does, and a folder opened any other way lights
-  Library (`remembers the last download, and opening a folder from disk
-  neither starts nor ends it`, `starts the run at the pick gate, before any
-  track is in hand`).
-- **The sheet is on the right and shows what the screen's keys act on.**
-  That is the item under the cursor, except in the playlist picker, where
-  Enter acts on the whole list, so the sheet shows the list's order after
-  Enter. Its buttons do what that screen's keys do (the artist page's `o`
-  opens the artist's folders whichever release is under the cursor), so a
-  sheet showing anything else would put a button on one thing that acts on
-  another. A run in progress puts its own card there instead. Below 1100px
-  wide the sheet hides; the pick gate's Download and take none move into its
-  toolbar, and every other button is a key. Nothing tests it; the reducer
-  tests have no DOM.
+- **The last download is a sidebar item, not a screen.** A run starts by
+  syncing a link and is never gone to. The reducer keeps the last download
+  in `run`: it starts at the pick gate or the first track in hand, which
+  opening a folder never has, and `Done` closes it with its look and failed
+  counts, since its tracks are gone once another folder is opened. The item
+  under Downloads opens that folder again, as Enter on it in the library
+  does. While the run is still the open folder, under the queue or settings,
+  it only switches the view back, since its rows are already held; a
+  finished one is opened from disk and waits until nothing is working
+  (`remembers the last download, and opening a folder from disk neither
+  starts nor ends it`, `starts the run at the pick gate, before any track is
+  in hand`).
+- **Details are a drawer, opened on purpose, and show what the keys act on.**
+  A right-click, ⌘I or the header's ⓘ opens `Detail` over the right edge;
+  the screen never gives up a column to it. It shows the item under the
+  cursor, except in the playlist picker, where Enter acts on the whole list,
+  so it shows the list's order after Enter. Its buttons do what that
+  screen's keys do, so a drawer showing anything else would put a button on
+  one thing that acts on another. A right-click replays the row's click,
+  which moves the cursor, except at the pick gate, where a click ticks a
+  track, so there it sets the cursor itself: details must never change what
+  downloads. `ui.details` is dropped
+  wherever nothing would draw it, and Esc closes the drawer only when no box
+  has the focus, or Esc on Settings went to a drawer nobody could see.
+  Nothing tests it; checked in the preview.
 - **`^t` and Next theme in settings save through `config::keep_theme`, and say so
   through `Kept::said`.** The same calls the terminal's `^t` makes, so a secret theme is never written and
   `--no-config` keeps the file out; why this write skips the worker is in
@@ -163,15 +168,31 @@
   library rather than to a search screen nobody visited. The box gives the
   keys back on blur, or `ui.typing` stayed set and every key went to it.
   Nothing tests it; checked in the preview.
-- **A back link goes where Esc goes, and says where that is.** `back.ts`
-  is the one answer for the "← Library" link over a screen and the crumb's
-  first word, so the two cannot disagree with each other or with Esc.
-  Settings and the queue name the screen they return to (a folder, a list,
-  an artist), because "← Library" over a folder's settings went back to the
-  folder. The header's search and Add playlist go to the library through
-  `goLibrary` rather than by replaying Esc, which stopped at an artists query
-  or at the search a folder came from and then did nothing. Nothing tests
-  it; checked in the preview with the mouse alone.
+- **The sidebar jumps; the header's back link steps.** The sidebar's items
+  go to the top of a section (Home, a kind, Artists, Downloads, Settings)
+  through `viaLibrary`, which goes through `goLibrary` rather than replaying
+  Esc. `reachable()` refuses while a run is going, at the pick gate, during
+  a search, and on a track list that is narrowed, under review or holding
+  marks: Esc clears those first, with a word, and a click would drop them
+  silently. It judges the screen under Settings and under the queue, or a
+  click from Downloads during a run tore the window off the download. Artists
+  presses `b`, so it waits behind `busy` as the key does. The header's
+  "‹ back" link is `back.ts`, the one answer for Esc's step and the crumb's
+  first word, so the two cannot disagree; settings and the queue name the
+  screen they return to. Nothing tests it; checked in the preview with the
+  mouse alone and with the keys alone.
+- **The keys live in the ⌘K palette, never in a strip.** ⌘K, `h` or `?`
+  opens `Help.svelte`, which lists this screen's keys from `bar.ts`'s `hints`
+  and then `keysheet.ts`, filtered as you type; Enter runs a row by feeding
+  its key back through `handleKey`, so a row does exactly what the key does.
+  The movement rows (`MOVE`) are listed but never run. ⌘K and ⌘I stay shut
+  while a question, the quit or empty-queue question, the discard question,
+  a toast, the console or the review is up, because a row run from there
+  answered the question underneath. The dock replaced the strip's counts;
+  it shows the log button, hot once the log holds an ERROR, since the `l`
+  hint that said so went with the strip. Its play button is off during a
+  run or a question: the worker reads no commands then, and the toggle
+  landed later as a surprise.
 - **The settings screen draws the rows core marks `desktop`, in core's
   groups, and the keys walk them in that order.** `settingRows` is the one
   list, so Enter never changes a row the screen hides or one other than the
@@ -381,3 +402,82 @@
   cursor is clamped to the rows there are, since the worker takes links
   while the screen is up (`the queue's keys stand aside for a pick gate`,
   `x takes the last row after the queue shrank under the cursor`).
+- **Graphite is the desktop's default, never the terminal's.** `desktop_theme`
+  in the shell picks graphite only when the theme came from no file, flag or
+  cheat, so a theme the person chose still wins and the terminal keeps warm.
+  The settings' swatches set a theme by name through `theme_to`, which saves
+  as `^t` does; `theme_swatches` sends each theme's ground, text and accent,
+  so the page draws them without a palette of its own.
+- **Home is the library with nothing narrowed.** Its Needs attention cards
+  are core's `attention`, tied to each folder's path from the library that
+  was asked about, and only the newest answer is kept: rows by position,
+  read against a library that had since lost a folder, put one folder's
+  problem on another's card and its button acted on the wrong one. Each
+  card has one button for the problem it can settle: Review, Download or
+  Open.
+- **The pick gate counts by core's rule.** "N new to you" is the length of
+  `gate_marks`, the set core ticks when the gate opens, so the header and
+  the ticked count under it cannot disagree about twins, departed tracks or
+  tracks another playlist holds.
+- **The review walks a fixed list, belongs to one folder, and keeps what
+  it shows.** `screens.review` takes the unconfirmed tracks' indices when it
+  opens, so a track confirmed mid-walk keeps its place. Started from Home,
+  it drops the last folder's rows and waits for that folder's Open, or it
+  started on stale rows; it gives up if the Open finishes anywhere else. It
+  ends when another folder takes over or the rows go, since a queued link
+  draining behind it would otherwise have its tracks reviewed and written.
+  Its digits count the rows on screen (`reviewOthers`), not Deezer's list,
+  which includes the match the file already says. A focused button keeps
+  Enter and Space, and it sits under the questions' scrim. "Use this" on the
+  file's own tags keeps its cover: `choose` passes the file's picture as the
+  shared sleeve, because a text search for the art could embed another
+  release's (`keeping_a_guess_keeps_the_cover_it_had`, which needs Deezer to
+  fail when broken).
+- **Add to queue closes the link question only when the link queued.** It
+  goes through `enqueue_fields`, which says why a field queued nothing; the
+  text stays in the box with the reason, rather than the question closing on
+  a typo. It is hidden on the first launch, where letting the question go
+  quits.
+- **The desktop says what you see, not what earworm does.** Its words were
+  the terminal's: "every folder", "on disk", "tags read from the file",
+  "sync asks for its link", "needs a look". Each described the machinery,
+  so a person had to learn earworm's model before they could read a screen.
+  The desktop's words still come from core, as every word does under the
+  first rule: core sends a desktop label beside each terminal one (the
+  status table in `start`'s reply, `kind_label`, `Sort`), so the page keeps
+  no copy and the terminal keeps its own. `STATUS_WIDTH` is the terminal's
+  column and does not bound a desktop label. The desktop says:
+
+  | Today | Say instead |
+  |---|---|
+  | folder, for an album in the library | album |
+  | folder, for a playlist | playlist |
+  | folder with no kind and no link | From your files |
+  | custom playlist | mix |
+  | every folder (the kind filter's all) | Everything |
+  | Sync, on something with a link | Check for new tracks |
+  | Sync, on something with no link | Link to YouTube… |
+  | Needs a look, for a tag guess (Kept, Weak, NoMatch) | Unconfirmed |
+  | Failed | Download failed |
+  | Gone, departed | Left the playlist |
+  | missing, a track never fetched | Not downloaded |
+  | missing, a file that has since gone (a mix entry, a deleted file) | File not found |
+  | on disk, found, copied, in a track list | nothing: a track's state shows only when it is wrong |
+  | on disk, Have, at the pick gate | Already have |
+  | Add playlist | Add from YouTube |
+
+  "Unconfirmed" never counts a failed download, which has no file to
+  confirm, so a count of tracks to review and a count of failures are two
+  numbers. "Folder" stays for the place on disk (Show folder, Show in
+  Finder). Nothing pins the wording in a test, since a test that bans words
+  would also ban them where they are right, so the wave review checks it;
+  the labels' source is pinned where wave 2 adds them.
+- **A chosen match is written as `T` writes its own.** `Cmd::Candidates`
+  asks Deezer for a track's other matches and writes nothing; `Cmd::Choose`
+  hands the one picked to `write_match`, the same path `search` takes, so
+  the tags, art, row, filename and playlist follow it exactly as they follow
+  a hit (`candidates_are_one_row_per_release_and_five_at_most`,
+  `choosing_a_match_for_a_track_never_downloaded_is_refused`). The Needs
+  attention list is core's `attention`, over the library rows' `missing`,
+  `unconfirmed` and `departed`
+  (`the_attention_list_holds_every_row_with_a_problem_most_first`).

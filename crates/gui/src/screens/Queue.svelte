@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Back from "./Back.svelte";
   import { tick } from "svelte";
   import { addField, dropField, queueCursor, queueFields, screens, unqueue } from "../lib/screens.svelte";
   import { app } from "../lib/store.svelte";
@@ -54,7 +53,6 @@
 
 <section class="view walled">
   <div class="look">
-    <Back />
     <form class="adder" onsubmit={(e) => (e.preventDefault(), void queueFields())}>
       {#each screens.fields as field, i}
         <div class="field" class:bad={field.why}>

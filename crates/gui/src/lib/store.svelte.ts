@@ -129,6 +129,10 @@ export async function walkTheme() {
   paint(await invoke<Theme>("theme_next"));
 }
 
+export async function pickTheme(name: string) {
+  paint(await invoke<Theme>("theme_to", { name }));
+}
+
 // What a fresh find turned on, for the card; a repeat or a miss is only said.
 export async function tryCode(code: string): Promise<Found | null> {
   const got = await invoke<{ said: string; theme: Theme | null; music: boolean; found: Found | null }>("cheat", { code });

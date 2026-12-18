@@ -25,6 +25,8 @@ const STORE: Duration = Duration::from_secs(30);
 /// The opener hands off to a desktop process and returns; on a machine with
 /// no session behind it, `xdg-open` is the one that sits there instead.
 const OPEN: Duration = Duration::from_secs(5);
+/// Kurodeck's CLI gives up on a busy app after 5s and says so; this outlasts it so its own reason comes back.
+const KURODECK: Duration = Duration::from_secs(6);
 
 /// What plays a playlist: the `player` setting. Another player is one more variant here, with its arms below.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -34,21 +36,28 @@ pub enum Choice {
     Cliamp,
     /// Whatever the system opens an `.m3u8` with, such as Music on macOS.
     System,
+    /// The Kurodeck menu bar app on macOS, through its `kurodeck music play` CLI.
+    Kurodeck,
 }
 
 impl Choice {
-    pub const ALL: [Choice; 2] = [Choice::Cliamp, Choice::System];
+    /// Kurodeck is a macOS app, so elsewhere it is neither offered nor read from a config.
+    #[cfg(target_os = "macos")]
+    pub const ALL: &[Choice] = &[Choice::Cliamp, Choice::System, Choice::Kurodeck];
+    #[cfg(not(target_os = "macos"))]
+    pub const ALL: &[Choice] = &[Choice::Cliamp, Choice::System];
 
     /// As the config file spells it.
     pub fn name(self) -> &'static str {
         match self {
             Choice::Cliamp => "cliamp",
             Choice::System => "system",
+            Choice::Kurodeck => "kurodeck",
         }
     }
 
     pub fn parse(name: &str) -> Option<Choice> {
-        Choice::ALL.into_iter().find(|c| c.name() == name)
+        Choice::ALL.iter().copied().find(|c| c.name() == name)
     }
 
     /// As a front end says it, in "play it in …".
@@ -56,6 +65,7 @@ impl Choice {
         match self {
             Choice::Cliamp => "cliamp",
             Choice::System => "your default player",
+            Choice::Kurodeck => "Kurodeck",
         }
     }
 
@@ -66,6 +76,7 @@ impl Choice {
         match self {
             Choice::Cliamp => running(),
             Choice::System => can_open(),
+            Choice::Kurodeck => kurodeck_running(),
         }
     }
 
@@ -80,6 +91,7 @@ pub fn playable(choice: Choice, now: &Playback) -> bool {
     match choice {
         Choice::Cliamp => now.player.ready(),
         Choice::System => can_open(),
+        Choice::Kurodeck => kurodeck_running(),
     }
 }
 
@@ -87,11 +99,14 @@ pub fn playable(choice: Choice, now: &Playback) -> bool {
 pub fn play(choice: Choice, folder: &Path) -> Result<String> {
     match choice {
         Choice::Cliamp => load(folder),
-        Choice::System => {
+        Choice::System | Choice::Kurodeck => {
             let Some(playlist) = playlist_of(folder) else {
                 bail!("no .m3u8 in this folder  ·  sync it without --no-m3u8, or add one yourself");
             };
-            open_in_system(&playlist)
+            match choice {
+                Choice::Kurodeck => hand_to_kurodeck(&kurodeck_bin(), &playlist),
+                _ => open_in_system(&playlist),
+            }
         }
     }
 }
@@ -101,6 +116,71 @@ pub fn play_list(choice: Choice, m3u8: &Path, key: &Path) -> Result<String> {
     match choice {
         Choice::Cliamp => load_list(m3u8, key),
         Choice::System => open_in_system(m3u8),
+        Choice::Kurodeck => hand_to_kurodeck(&kurodeck_bin(), m3u8),
+    }
+}
+
+// Where `make install` links the CLI is not on a GUI app's PATH, so the app's own binary is the fallback.
+fn kurodeck_bin() -> String {
+    let home = std::env::var_os("HOME").map(|h| Path::new(&h).join("Applications"));
+    kurodeck_in(crate::tools::bin("kurodeck"), &[Some(PathBuf::from("/Applications")), home].into_iter().flatten().collect::<Vec<_>>())
+}
+
+/// `found` when `tools::bin` found it, else the first `Kurodeck.app` in `apps` that has its binary.
+fn kurodeck_in(found: String, apps: &[PathBuf]) -> String {
+    if found.contains('/') {
+        return found;
+    }
+    apps.iter()
+        .map(|dir| dir.join("Kurodeck.app/Contents/MacOS/Kurodeck"))
+        .find(|p| p.is_file())
+        .map_or(found, |p| p.display().to_string())
+}
+
+/// Whether Kurodeck is up to take a playlist. Not cached, like `running`: it is a menu bar app that quits.
+fn kurodeck_running() -> bool {
+    cfg!(target_os = "macos") && kurodeck_answers(&kurodeck_bin())
+}
+
+// `ping` rather than `status`, which asks Accessibility about every window Kurodeck tracks and runs every poll.
+// It exits 1 with "Kurodeck isn't running" when the app is closed.
+fn kurodeck_answers(bin: &str) -> bool {
+    call(bin, IPC, &["ping"]).is_some_and(|(ok, _)| ok)
+}
+
+/// The tracks a playlist names that are on disk, relative entries read from the playlist's folder.
+fn on_disk(playlist: &Path, text: &str) -> Vec<PathBuf> {
+    let base = playlist.parent().unwrap_or(Path::new(""));
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| base.join(l))
+        .filter(|p| p.is_file())
+        .collect()
+}
+
+// The `.m3u8` and not the folder, as for cliamp: it holds the order and leaves departures out.
+fn hand_to_kurodeck(bin: &str, playlist: &Path) -> Result<String> {
+    let text = std::fs::read_to_string(playlist).unwrap_or_default();
+    if let Some(ext) = unplayable_on_mac(&text) {
+        bail!("Kurodeck cannot play .{ext} files  ·  choose cliamp in the settings, or a format like m4a");
+    }
+    // Kurodeck answers before it reads the list, so an empty one would be reported as playing.
+    let tracks = on_disk(playlist, &text).len();
+    if tracks == 0 {
+        bail!("none of this playlist's tracks are on disk  ·  sync it again");
+    }
+    // A full path, which Kurodeck takes from the CLI wherever it is; a bare name would be read under its root.
+    let full = playlist.canonicalize().unwrap_or_else(|_| playlist.to_path_buf());
+    let Some(file) = full.to_str() else {
+        bail!("playlist path is not valid UTF-8  ·  rename the folder and sync again");
+    };
+    let name = full.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    match call(bin, KURODECK, &["music", "play", file]) {
+        None => bail!("Kurodeck did not answer  ·  check it is still running"),
+        // The worker puts the player's name in front of every error, so the CLI's own `kurodeck: ` would repeat it.
+        Some((false, why)) => bail!("{}", why.trim_start_matches("kurodeck: ")),
+        Some((true, _)) => Ok(format!("playing \"{name}\" in Kurodeck  ·  {tracks} {}", if tracks == 1 { "track" } else { "tracks" })),
     }
 }
 
@@ -183,7 +263,7 @@ fn stored(folder: &Path) -> String {
     format!("earworm - {name} ({})", tag(&real))
 }
 
-fn cliamp(bin: &str, limit: Duration, args: &[&str]) -> Option<(bool, String)> {
+fn call(bin: &str, limit: Duration, args: &[&str]) -> Option<(bool, String)> {
     let out = lookup::run_bounded(
         crate::tools::environ(&mut Command::new(bin))
             .args(args)
@@ -207,7 +287,7 @@ fn cliamp(bin: &str, limit: Duration, args: &[&str]) -> Option<(bool, String)> {
 /// the answer cannot change within a session.
 pub fn installed() -> bool {
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| cliamp(&bin(), IPC, &["--version"]).is_some_and(|(ok, _)| ok))
+    *FOUND.get_or_init(|| call(&bin(), IPC, &["--version"]).is_some_and(|(ok, _)| ok))
 }
 
 /// What cliamp is doing. About 11ms, so cheap enough for the poll behind it.
@@ -215,7 +295,7 @@ pub fn probe() -> Playback {
     if !installed() {
         return Playback::default();
     }
-    read_status(&cliamp(&bin(), IPC, &["status", "--json"]).map_or_else(String::new, |(_, s)| s))
+    read_status(&call(&bin(), IPC, &["status", "--json"]).map_or_else(String::new, |(_, s)| s))
 }
 
 /* Kept apart from the process so the shape cliamp actually emits can be
@@ -317,7 +397,7 @@ pub fn toggle() -> Result<()> {
 }
 
 fn toggle_with(bin: &str, limit: Duration) -> Result<()> {
-    match cliamp(bin, limit, &["toggle"]) {
+    match call(bin, limit, &["toggle"]) {
         None => bail!("cliamp did not answer  ·  check it is still running"),
         Some((false, why)) => bail!("{why}"),
         Some((true, _)) => Ok(()),
@@ -338,7 +418,7 @@ pub fn forget(folder: &Path) {
     if !installed() {
         return;
     }
-    let _ = cliamp(&bin(), STORE, &["playlist", "delete", &stored(folder)]);
+    let _ = call(&bin(), STORE, &["playlist", "delete", &stored(folder)]);
 }
 
 pub fn load(folder: &Path) -> Result<String> {
@@ -369,7 +449,7 @@ pub fn load_list(m3u8: &Path, key: &Path) -> Result<String> {
 /// The counterpart of `forget` for a custom playlist, after it is renamed or deleted.
 pub fn forget_list(key: &Path) {
     if installed() {
-        let _ = cliamp(&bin(), STORE, &["playlist", "delete", &stored(key)]);
+        let _ = call(&bin(), STORE, &["playlist", "delete", &stored(key)]);
     }
 }
 
@@ -379,8 +459,8 @@ fn play_with(bin: &str, store: Duration, ipc: Duration, playlist: &Path, name: &
     };
     let name = name.to_string();
 
-    let _ = cliamp(bin, store, &["playlist", "delete", &name]);
-    let imported = match cliamp(bin, store, &["playlist", "import", "--name", &name, file]) {
+    let _ = call(bin, store, &["playlist", "delete", &name]);
+    let imported = match call(bin, store, &["playlist", "import", "--name", &name, file]) {
         None => bail!("cliamp did not answer  ·  check it is still running"),
         Some((false, why)) => bail!("{why}"),
         // cliamp counted the tracks it took, which is better than a guess.
@@ -390,7 +470,7 @@ fn play_with(bin: &str, store: Duration, ipc: Duration, playlist: &Path, name: &
     /* Not running is the ordinary case rather than a failure: the tracks are
        imported either way, so say where they landed. The stored name and not
        the folder's, since that is what to look for in cliamp. */
-    match cliamp(bin, ipc, &["load", &name]) {
+    match call(bin, ipc, &["load", &name]) {
         Some((true, _)) => Ok(format!("playing \"{name}\" in cliamp")),
         _ if imported.is_empty() => Ok(format!("imported \"{name}\"; start cliamp to play it")),
         _ => Ok(format!("{imported} start cliamp to play it")),
@@ -537,6 +617,70 @@ mod tests {
             .lines()
             .map(str::to_string)
             .collect()
+    }
+
+    // Kurodeck reads a bare name under its own music root, so the path it gets has to be a full one.
+    #[test]
+    fn kurodeck_is_handed_the_playlists_full_path() {
+        let (bin, log) = stub("kurodeck", "exit 0");
+        let dir = bin.parent().unwrap().to_path_buf();
+        let at = folder(&dir);
+        std::fs::write(at.join("Focus.m3u8"), "#EXTM3U\n01 - A.m4a\n").unwrap();
+        std::fs::write(at.join("01 - A.m4a"), b"").unwrap();
+        let said = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap();
+        let full = at.join("Focus.m3u8").canonicalize().unwrap();
+        assert_eq!(calls(&log), vec![format!("music|play|{}|", full.display())]);
+        assert_eq!(said, "playing \"Focus\" in Kurodeck  ·  1 track");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kurodecks_refusal_comes_back_in_its_own_words_and_opus_never_reaches_it() {
+        let (bin, log) = stub("kurodeck-no", "echo \"kurodeck: Kurodeck isn't running\" >&2; exit 1");
+        let dir = bin.parent().unwrap().to_path_buf();
+        let at = folder(&dir);
+        let opus = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap_err().to_string();
+        assert!(opus.contains("cannot play .opus"), "{opus}");
+        assert!(calls(&log).is_empty(), "an opus playlist was handed over anyway");
+
+        std::fs::write(at.join("Focus.m3u8"), "#EXTM3U\n01 - A.m4a\n").unwrap();
+        let gone = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap_err().to_string();
+        assert!(gone.contains("none of this playlist's tracks are on disk"), "{gone}");
+        assert!(calls(&log).is_empty(), "a playlist with nothing on disk was handed over");
+
+        std::fs::write(at.join("01 - A.m4a"), b"").unwrap();
+        let err = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap_err().to_string();
+        assert_eq!(err, "Kurodeck isn't running");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kurodeck_is_up_when_ping_succeeds() {
+        let (up, log) = stub("kurodeck-up", "exit 0");
+        assert!(kurodeck_answers(&up.to_string_lossy()));
+        assert_eq!(calls(&log), vec!["ping|".to_string()]);
+        let (down, _) = stub("kurodeck-down", "echo \"kurodeck: Kurodeck isn't running\" >&2; exit 1");
+        assert!(!kurodeck_answers(&down.to_string_lossy()));
+        for bin in [up, down] {
+            let _ = std::fs::remove_dir_all(bin.parent().unwrap());
+        }
+    }
+
+    // A desktop front end starts without `~/bin` on its PATH, so the app's own binary is what it finds.
+    #[test]
+    fn kurodeck_falls_back_to_the_binary_inside_the_app() {
+        let dir = std::env::temp_dir().join(format!("earworm-kurodeck-apps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (empty, apps) = (dir.join("empty"), dir.join("apps"));
+        let inside = apps.join("Kurodeck.app/Contents/MacOS");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(inside.join("Kurodeck"), b"").unwrap();
+
+        assert_eq!(kurodeck_in("/opt/bin/kurodeck".into(), &[apps.clone()]), "/opt/bin/kurodeck", "a found CLI was passed over");
+        assert_eq!(kurodeck_in("kurodeck".into(), &[empty.clone(), apps]), inside.join("Kurodeck").display().to_string());
+        assert_eq!(kurodeck_in("kurodeck".into(), &[empty]), "kurodeck");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /* The delete has to come first and its failure has to be ignored: import

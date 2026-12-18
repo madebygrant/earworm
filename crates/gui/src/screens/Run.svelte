@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Back from "./Back.svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { press } from "../lib/keys";
   import type { Track } from "../lib/protocol";
   import { app } from "../lib/store.svelte";
+  import { startReview } from "../lib/screens.svelte";
   import { markSeen, seen } from "../lib/tips";
   import { clock } from "../lib/run";
   import { ago } from "../lib/wall";
@@ -55,18 +55,19 @@
   // keeps the wall, since each of its tracks has its own sleeve.
   const shelf = $derived(m.library.find((s) => s.path === m.folder) ?? null);
   const album = $derived(shelf?.kind === "Album");
-  const looks = $derived(m.tracks.filter((t) => word(t.status)?.look).length);
+  const unconfirmed = $derived(m.tracks.filter((t) => word(t.status)?.unconfirmed).length);
+  const failed = $derived(m.tracks.filter((t) => t.status === "Failed").length);
   const minutes = $derived(Math.round(m.tracks.reduce((n, t) => n + t.duration, 0) / 60));
   const meta = $derived(shelf ? [shelf.year, `${m.tracks.length} ${m.tracks.length === 1 ? "track" : "tracks"}`, minutes ? `${minutes} min` : null, shelf.synced ? `synced ${ago(shelf.synced)}` : "never synced"].filter(Boolean).join(" · ") : "");
   const can = $derived(canCommand());
-  const flag = (t: Track) => (word(t.status)?.look || ["Failed", "Gone"].includes(t.status) ? label(t.status) : "");
+  // A track's state only when it is wrong, in the desktop's words.
+  const flag = (t: Track) => (word(t.status)?.quiet ? "" : (word(t.status)?.desktop ?? label(t.status)));
   const errorLine = (line: string) => (line.includes("ERROR") ? "error" : line.includes("WARNING") ? "warn" : "");
   const pad = (n: number) => String(n).padStart(2, "0");
 </script>
 
 <section class="view walled">
   <div class="look">
-    <Back />
     {#if album && shelf}
       <header class="masthead album">
         <span class="sleeve"><Art {shelf} /></span>
@@ -76,17 +77,24 @@
           <div>{#if shelf.artist}<b>{shelf.artist}</b>{" · "}{/if}<span class="muted">{meta}</span></div>
           <div class="acts">
             {#if m.playback.playable}<button class="go" disabled={!can} onclick={() => press("p")}>▶ Play</button>{/if}
-            <button class="pill" disabled={!can} onclick={() => press("S")}>Sync</button>
+            <button class="pill" disabled={!can} onclick={() => press("S")}>{shelf.url ? "Check for new tracks" : "Link to YouTube…"}</button>
             <button class="pill" disabled={!can} onclick={() => void send({ Reveal: shelf.path })}>{REVEAL}</button>
             <button class="pill" disabled={!can} onclick={() => void send({ Export: { Folder: shelf.path } })}>Export</button>
           </div>
         </div>
       </header>
-      {#if looks && done}
+      {#if unconfirmed && done}
         <div class="look-bar">
-          <b>{looks} {looks === 1 ? "track needs" : "tracks need"} a look</b>
-          <span class="muted">{m.review ? "Showing only those." : "Nothing confirmed their tags."}</span>
-          <button onclick={() => press("v")}>{m.review ? "Show all" : "Review"}</button>
+          <b>{unconfirmed} {unconfirmed === 1 ? "track wasn't" : "tracks weren't"} confirmed.</b>
+          <span class="muted">Their tags are earworm's best guess from the video titles.</span>
+          <button class="go" disabled={!can} onclick={() => startReview()}>Review {unconfirmed} {unconfirmed === 1 ? "track" : "tracks"}</button>
+        </div>
+      {/if}
+      {#if failed && done}
+        <div class="look-bar bad">
+          <b>{failed} {failed === 1 ? "download" : "downloads"} failed.</b>
+          <span class="muted">The log says why.</span>
+          <button disabled={!can} onclick={() => press("r")}>Retry</button>
         </div>
       {/if}
       {#if ui.typing || ui.filter}
@@ -96,13 +104,13 @@
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Show">
         <button class:on={!m.review} aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}>All</button>
-        <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Needs a look</button>
+        <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Unconfirmed</button>
       </div>
       <div class="seg3" role="group" aria-label="view">
         <button class:on={ui.mode === "tiles"} title="tiles" aria-pressed={ui.mode === "tiles"} onclick={() => (ui.mode = "tiles")}><Icon name="library" /></button>
         <button class:on={ui.mode === "list"} title="list" aria-pressed={ui.mode === "list"} onclick={() => (ui.mode = "list")}><Icon name="list" /></button>
       </div>
-      <button class="pill" disabled={ui.typing} onclick={() => press("n")}>Next to check</button>
+      <button class="pill" disabled={ui.typing} onclick={() => press("n")}>Next unconfirmed</button>
       <FilterBox bind:value={ui.filter} typing={ui.typing} placeholder="filter tracks" count={narrowed ? `${shown.length} of ${m.tracks.length}` : ""} />
     </div>
     {/if}

@@ -1193,7 +1193,7 @@ mod tests {
         save_player(std::path::Path::new(&file.path), Choice::System).unwrap();
         let cfg = build_at(&file.path);
         assert_eq!((cfg.player, cfg.sources["player"]), (Choice::System, Source::File));
-        for choice in Choice::ALL {
+        for &choice in Choice::ALL {
             assert_eq!(Choice::parse(choice.name()), Some(choice));
         }
     }

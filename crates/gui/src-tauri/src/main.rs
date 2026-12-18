@@ -179,6 +179,12 @@ struct Boot {
 struct Word {
     status: Status,
     label: &'static str,
+    /// The desktop's word for it, from the glossary in docs/rules/desktop.md.
+    desktop: &'static str,
+    /// A tag guess nothing confirmed, counted apart from a failed download.
+    unconfirmed: bool,
+    /// Left unsaid in a track list, which names a state only when it is wrong.
+    quiet: bool,
     /// Nothing confirmed it: what the review keeps and `n` walks.
     look: bool,
     settled: bool,
@@ -194,7 +200,7 @@ struct Word {
 fn words() -> Vec<Word> {
     protocol::TALLY
         .iter()
-        .map(|s| Word { status: *s, label: s.label(), look: s.wants_a_look(), settled: s.settled(), fetched: s.fetched(), in_hand: s.in_hand(), tally: s.tally(), slot: earworm_core::theme::status_slot(*s) })
+        .map(|s| Word { status: *s, label: s.label(), desktop: s.desktop_label(), unconfirmed: s.unconfirmed(), quiet: s.quiet(), look: s.wants_a_look(), settled: s.settled(), fetched: s.fetched(), in_hand: s.in_hand(), tally: s.tally(), slot: earworm_core::theme::status_slot(*s) })
         .collect()
 }
 
@@ -412,6 +418,16 @@ fn next_icons(icons: earworm_core::icons::Icons) -> earworm_core::icons::Icons {
     icons.next()
 }
 
+/// The theme the window opens in: graphite when nothing chose one, so cover art carries the colour; the
+/// terminal keeps warm. A theme named anywhere, or a `[colors]` table painted on the default, wins.
+fn desktop_theme(cfg: &Config) -> (String, Palette) {
+    let chosen = cfg.sources.get("theme").is_some_and(|s| *s != config::Source::Default) || cfg.theme_overridden;
+    match cfg.themes.named("graphite").filter(|_| !chosen) {
+        Some(graphite) => ("graphite".into(), graphite),
+        None => (cfg.theme_name.clone(), cfg.theme),
+    }
+}
+
 /// The player after this one, for the settings row.
 #[tauri::command]
 fn next_player(player: earworm_core::player::Choice) -> earworm_core::player::Choice {
@@ -440,6 +456,27 @@ fn theme_next(shell: State<Shell>) -> Theme {
         look.themes.after(&look.name).0.to_string()
     };
     shell.switch(&name)
+}
+
+/// A theme picked by name from the settings' swatches, saved as `theme_next` saves.
+#[tauri::command]
+fn theme_to(name: String, shell: State<Shell>) -> Theme {
+    shell.switch(&name)
+}
+
+/// Each theme the walk reaches, with the three colours a swatch draws: its ground, its text and its accent.
+#[tauri::command]
+fn theme_swatches(shell: State<Shell>) -> Vec<(String, String, String, String)> {
+    let look = shell.look.lock().unwrap();
+    look.themes
+        .list()
+        .into_iter()
+        .filter_map(|name| {
+            let p = look.themes.named(name)?;
+            let v = vars(&p);
+            Some((name.to_string(), v["near"].clone(), v["text"].clone(), v["accent"].clone()))
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -623,6 +660,11 @@ fn release_rows(rows: Vec<AlbumRow>, all_kinds: bool) -> Vec<usize> {
 }
 
 #[tauri::command]
+fn attention(library: Vec<Shelf>) -> Vec<view::Attention> {
+    view::attention(&library)
+}
+
+#[tauri::command]
 fn release_split(rows: Vec<AlbumRow>, all_kinds: bool) -> (Vec<usize>, Vec<usize>) {
     view::release_split(&rows, all_kinds)
 }
@@ -704,7 +746,7 @@ fn counts(tracks: Vec<Track>) -> Vec<(Status, usize)> {
 #[tauri::command]
 fn next_kind(only: Option<Kind>) -> (Option<Kind>, &'static str) {
     let next = view::next_kind(only);
-    (next, view::kind_label(next))
+    (next, view::kind_label_desktop(next))
 }
 
 // The settings screen shows every choice at once, so it asks core for the lists the keys walk.
@@ -720,7 +762,7 @@ fn players() -> Vec<(earworm_core::player::Choice, &'static str)> {
 
 #[tauri::command]
 fn next_sort(sort: Sort) -> (Sort, &'static str) {
-    (sort.next(), sort.next().label())
+    (sort.next(), sort.next().desktop_label())
 }
 
 // Debug builds only: the page reports what it drew, so a check can read the window without a screenshot.
@@ -812,6 +854,7 @@ fn main() {
     let shell = match &built {
         Ok(cfg) => {
             tools::configure(&cfg.tools);
+            let (theme_name, palette) = desktop_theme(cfg);
             Shell {
                 setup: Setup {
                     text: cfg.describe(),
@@ -821,7 +864,7 @@ fn main() {
                     dir: tilde(&cfg.dir),
                     key: cfg.acoustid_key.is_some(),
                 },
-                look: Mutex::new(Look { themes: cfg.themes.clone(), name: cfg.theme_name.clone(), palette: cfg.theme }),
+                look: Mutex::new(Look { themes: cfg.themes.clone(), name: theme_name, palette }),
                 config_file: cfg.config_file.clone(),
                 overridden: cfg.theme_overridden,
                 unlocked: Arc::clone(&cfg.unlocked),
@@ -854,8 +897,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start, send, answer, stop, theme_next, cheat, rows, shelf_rows, search, artist_rows,
-            release_rows, release_split, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
+            start, send, answer, stop, theme_next, theme_to, theme_swatches, cheat, rows, shelf_rows, search, artist_rows,
+            release_rows, release_split, attention, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
             pick_changes, earned, shown, next_icons, next_player, switch_flag, lead_artist, new_titles, artist_at, next_kind, next_sort, formats, players, probe, tools, latest, acoustid_key, quit,
             enqueue, enqueue_fields, paste_links, unqueue, clear_queue
         ])

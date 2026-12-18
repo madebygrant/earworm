@@ -23,13 +23,15 @@
   import Toast from "./screens/Toast.svelte";
   import Dialog from "./screens/Dialog.svelte";
   import FirstLaunch from "./screens/FirstLaunch.svelte";
-  import Bar from "./screens/Bar.svelte";
+  import Dock from "./screens/Dock.svelte";
   import Header from "./screens/Header.svelte";
+  import Sidebar from "./screens/Sidebar.svelte";
   import Pick from "./screens/Pick.svelte";
   import Quit from "./screens/Quit.svelte";
   import Run from "./screens/Run.svelte";
   import Library from "./screens/Library.svelte";
   import Room from "./screens/Room.svelte";
+  import Review from "./screens/Review.svelte";
   import Queue from "./screens/Queue.svelte";
   import ClearQueue from "./screens/ClearQueue.svelte";
   import sprite from "./icons.svg?raw";
@@ -39,7 +41,7 @@
   const library = $derived(m.library);
   const first = $derived(firstScreen(m) ? m.prompt!.prompt : null);
   const dialog = $derived(m.prompt && !first ? m.prompt.prompt : null);
-  // A run in progress has its own right-hand column, the run's card, in place of the sheet.
+  // The details drawer has something to show; a run in progress shows its own card instead.
   const running = $derived(!first && isRunning());
   const detail = $derived(
     !first && !running &&
@@ -51,6 +53,24 @@
       : m.view === "Pick" || m.view === "Artist"),
   );
 
+  // A drawer with nothing to show is closed, or its Esc would swallow the key on a screen that draws none.
+  $effect(() => {
+    if (!detail && ui.details) ui.details = false;
+  });
+  // A review asked for from the library starts once the folder it opened has settled.
+  // Given up once the Open has finished anywhere but that folder's tracks, so a failed one cannot start a review
+  // later on its own.
+  $effect(() => {
+    const [want, folder, done, n, view, busy] = [screens.reviewFor, m.folder, m.done, tracks.length, m.view, m.busy];
+    if (!want) return;
+    if (view === "Tracks" && folder === want && done !== null && n) untrack(() => ((screens.reviewFor = null), sc.startReview()));
+    else if (!busy && view !== "Tracks") screens.reviewFor = null;
+  });
+  // A review belongs to one folder's rows: another playlist starting, or the rows going, ends it.
+  $effect(() => {
+    const [review, folder, n] = [screens.review, m.folder, tracks.length];
+    if (review && (folder !== review.folder || !n)) untrack(sc.endReview);
+  });
   // `N` named a list: the worker carries on and the picker is the page's, so it opens here, once.
   $effect(() => {
     const name = m.pickTracks;
@@ -176,7 +196,7 @@
       page: m.view === "Artist" ? { name: m.page.name, section: screens.section, releases: screens.releaseRows.length, error: m.page.error } : null,
       settingsAt: m.view === "Settings" ? sc.settingRows()[screens.settingsAt]?.key : null,
       queue: m.queue,
-      hints: [...document.querySelectorAll(".bar .hints > span")].map((e) => e.textContent?.trim()).join(" | "),
+      details: ui.details,
       byArtist: ui.byArtist?.[0] ?? null,
       filter: ui.filter,
       marked: m.marked,
@@ -196,9 +216,21 @@
 {@html sprite}
 
 <div class="shell stage">
+<Sidebar />
+<div class="column">
 <Header />
 
-<main class="app" class:no-detail={!detail}>
+<!-- A right-click shows what it was on in the drawer; a screen whose click opens instead handles its own. -->
+<main class="app" oncontextmenu={(e) => {
+  const on = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
+  if (!on || e.defaultPrevented) return;
+  e.preventDefault();
+  // A click at the pick gate ticks the track, so the cursor is set instead: details must never change what
+  // downloads.
+  if (m.view === "Pick") app.model = { ...app.model, cursor: Number(on.dataset.k) };
+  else on.click();
+  ui.details = true;
+}}>
   {#if app.error}
     <section class="view"><div class="fail"><h1>earworm could not start</h1><pre>{app.error}</pre></div></section>
   {:else if first}
@@ -226,14 +258,16 @@
   {:else}
     <Library />
   {/if}
-  {#if detail}<Detail {press} />{/if}
 </main>
 
-<Bar />
+<Dock />
 </div>
+</div>
+{#if detail && ui.details}<div class="drawer"><Detail {press} /></div>{/if}
 
 {#if dialog}<Dialog prompt={dialog} />{/if}
 {#if ui.quitting}<Quit />{/if}
+{#if screens.review && !dialog}<Review />{/if}
 {#if screens.help}<Help />{/if}
 {#if screens.discard}<Discard />{/if}
 {#if screens.clearing}<ClearQueue />{/if}

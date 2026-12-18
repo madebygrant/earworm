@@ -32,116 +32,144 @@ on this screen.
 
 The window has four parts:
 
-- **The header:** what is open, with a link back to where it came from, a
-  pill for each screen (Library, Artists, Playlists), the run's chip, the
-  queue's chip, one search, Add playlist and a settings button. The run's
-  chip appears once you sync a link: while it downloads it counts the
-  tracks, once finished it says how many failed or want a look, and from
-  anywhere else a click opens that folder again. The queue's chip appears
-  while links are waiting and opens the queue.
-- **The middle:** the screen itself, with a "← Library" or "← Artists" link
-  above it that goes where Esc would.
-- **The sheet** on the right: the tile or row under the cursor in full, with
-  buttons for what you can do to it.
-- **The bar** along the bottom: a few keys for this screen, `h` for the
-  rest, and the counts.
+- **The sidebar** on the left: Add from YouTube, then your music (Home,
+  Albums, Playlists, Mixes and Artists, with counts), then Downloads, the last
+  download under it, and Needs attention with how many folders want you.
+  Settings sits at the bottom. Under 760px wide it shrinks to icons.
+- **The header:** where you are, with a "‹" link back one step, the way Esc
+  goes, and one search. The search narrows your music as you type, and a
+  YouTube link pasted into it is queued. The ⓘ button opens the details.
+- **The middle:** the screen itself.
+- **The dock** along the bottom: a download's progress, or the counts, a Log
+  button once the log holds an error, and play and pause when cliamp is
+  playing.
 
-## A run
+The details open in a drawer over the right edge: right-click a tile or a
+row, press ⌘I or click ⓘ, and Esc closes it. It shows that item in full,
+with buttons for what you can do to it.
 
-![The pick gate: twelve tracks of a Krautrock playlist, all ticked, with a
-Download 12 tracks button in the sheet](images/desktop/pick.jpg)
+## Home
 
-A new playlist stops at the pick gate first. Space unticks a track, `a` and
-`i` tick all or invert, and Enter downloads the ticked ones. Esc takes none,
-and still tags whatever is already in the folder.
+![Home: a Needs attention card for an album with a track not downloaded,
+over the library's wall of sleeves](images/desktop/library.jpg)
 
-![A run halfway through: counts of fetched, confirmed, worth a look and
+Home leads with what needs you: one card for each album or playlist with
+unconfirmed tracks, tracks not downloaded or tracks that left the playlist,
+each with the one button that settles it (Review, Download or Open). New
+releases from artists you star come next. Under them is your library, an
+album as its sleeve and a playlist as a mosaic of four of its tracks', with
+the title and artist under each. A tile carries a badge only when it has
+something to say: missing tracks, or that it is a playlist. Sort orders it by
+name, by last sync or by most missing (`s`), and the two icons switch tiles
+and a table (`w`).
+
+Albums, Playlists and Mixes in the sidebar narrow the library to that kind
+(`a` walks them). One click opens an album or playlist; a right-click shows
+its details, which lead with Open, then Play, Sync, Show in Finder and
+Export, with Rename and Remove under them.
+
+The search in the header (`/`) narrows the folders as you type and lists
+the tracks it finds under them; All tracks, or `t`, opens every match. The
+keys are the terminal's, listed on the [keys](keys.md#library) page.
+
+## Adding from YouTube
+
+Add from YouTube (`n`) asks for a link. Download fetches it now, and Add to
+queue lines it up behind whatever is running.
+
+![The pick gate: a ten-video playlist, eight new and two already in the
+library, with eight ticked and a Download 8 button](images/desktop/pick.jpg)
+
+A new playlist stops at the pick gate first. It says what the link holds,
+how much of it is new to you, how much is already in your library, and where
+it will be saved; tracks you already have start unticked. Space unticks a
+track, `a` and `i` tick all or invert, and Download (Enter) fetches the
+ticked ones. Take none (Esc) downloads nothing, and still tags whatever is
+already in the folder.
+
+## A download
+
+![A download halfway through: counts of fetched, confirmed, worth a look and
 failed tracks over the track table, the run's settings and a gauge beside
-it, and the yt-dlp log with one error in red](images/desktop/run.jpg)
+it, and the dock saying the log has errors](images/desktop/run.jpg)
 
 While it runs, four tiles count the tracks fetched, confirmed, worth a look
 and failed, over a table of every track. Each track's status word changes as
-it goes, from `fetched` to `tagging` to `ok`, and the cursor follows the
-track being worked on until you move it. Beside the table are the run's
-settings and how much of it is fetched. `l` opens the yt-dlp log. When the
-log holds an error, the `l` hint in the bar gets a `!`.
+it goes, and the cursor follows the track being worked on until you move it.
+Beside the table are the run's settings and how much of it is fetched. `l`
+opens the yt-dlp log, and the dock says when it holds an error.
 
-![The tag form over the run: artist and title fields for a track nothing
-could confirm](images/desktop/prompt.jpg)
+![The tag form: artist and title fields for a track nothing could
+confirm](images/desktop/prompt.jpg)
 
 A track that no lookup confirms gets a form, as in the terminal. Tab moves
 between the fields, `^s` swaps artist and title, Enter saves, and Esc skips
 the track.
 
-![The finished run as a wall of sleeves, each with its status, and the
-selected unsure track in the sheet](images/desktop/finished.jpg)
+## An album
 
-A finished album opens as a record: its sleeve, title, artist and year over
-Play, Sync, Show in Finder and Export, a bar saying how many tracks need a
-look with a Review button (`v`), and a numbered tracklist. A finished
-playlist shows the folder as a wall of sleeves, each showing the art
-in its file once the run has written it. A track lookup could not place
-keeps YouTube's thumbnail, and one with no art at all is a numbered tile.
-The sheet says why each track has its status ("deezer found a
-match that didn't fit"), and its buttons search again, edit the tags or set
-the cover. Needs a look (`v`) narrows the folder to the tracks worth a
-look, and Next to check (`n`) jumps to the next one. The first
-time a run finishes with tracks to fix, a tip over the wall says how many and
-names those keys; Got it, or `v`, puts it away for good. `w` switches
-between tiles and a table:
+![An album: its sleeve, title, artist and year over its buttons, a banner
+saying two tracks weren't confirmed with a Review button, and a tracklist
+that marks only those two](images/desktop/album.jpg)
 
-![The same run as a table: track number, sleeve, title and artist,
+An album opens as a record: its sleeve, title, artist and year over Play,
+Check for new tracks (or Link to YouTube… for a folder with no link), Show in
+Finder and Export. Each problem gets one banner with the button that settles
+it: tracks that weren't confirmed get Review, and failed downloads get
+Retry. The tracklist names a track's state only when something is wrong
+with it.
+
+A playlist opens as a wall of sleeves, each showing the art in its file. A
+track no lookup could place keeps YouTube's thumbnail. All and Unconfirmed
+(`v`) narrow the list, and Next unconfirmed (`n`) jumps to the next one. `w`
+switches between tiles and a table:
+
+![The same folder as a table: track number, sleeve, title and artist,
 confidence, status, where the tags came from and the length](images/desktop/list.jpg)
 
-## The library
+## Reviewing
 
-![The library: one playlist as a mosaic of its tracks' sleeves, and the
-folder's details in the sheet](images/desktop/library.jpg)
+![The review: what YouTube called a track beside what earworm made of it,
+with Use this, Type it myself and Skip, and two other matches from Deezer
+below](images/desktop/review.jpg)
 
-Esc from a folder goes back to the library. An album shows its sleeve with
-its title over its artist, and a playlist a mosaic of four of its tracks'. A
-tile carries a badge only when it has something to say: missing tracks, or
-that it is a playlist. New releases from artists you star show as a banner
-over the wall. Show narrows the wall to albums, playlists or custom
-playlists (`a`), Sort orders it by name, by last sync or by missing files
-(`s`), and the two icons switch between tiles and a table (`w`). The sheet
-leads with Open, then Play, Sync, Show in Finder and Export, with Rename and
-Remove as small links under them.
-
-The search in the header (`/`) narrows the folders as you type and lists
-the tracks it finds under them; All tracks, or `t`, opens every match. Enter
-opens a folder from disk, with no network. The keys are the terminal's,
-listed on the [keys](keys.md#library) page, and `h` shows the ones that work
-on the screen you're on.
+Review walks the unconfirmed tracks one at a time. On the left is what
+YouTube called the video, and on the right what earworm made of it, with
+why it isn't sure. Use this (Return) confirms it as it stands, cover
+included. Type it myself (`e`) opens the tag form, and Skip (→) moves on.
+Under it, Deezer's other matches are numbered: a click or the digit uses
+one. Done or Esc stops.
 
 ## Artists
 
-`b`, or the Artists pill, opens the artists in your library as photo cards,
-with new releases from the ones you star on cards above them. The star on
-each card stars that artist (`*`), Everyone and Starred choose who is shown,
-and the filter box (`/`) narrows them by name. Photos come from Deezer for
-the cards on screen.
+Artists in the sidebar, or `b`, opens the artists in your library as photo
+cards, with new releases from the ones you star on cards above them. The star
+on each card stars that artist (`*`), Everyone and Starred choose who is
+shown, and the filter box (`/`) narrows them by name.
 
-Enter or a double-click opens an artist's page: their photo, a Star and a
-Show in library button (`o`), and tabs for their releases, top tracks and
-related artists (Tab). The releases you hold come first, each with how much
-of it is here, then the rest, with Albums and EPs or Everything (`a`). The
-sheet's button fits the release under the cursor.
+![An artist's page: their photo and name, the discography as sleeves
+labelled with how much of each you hold, and their top tracks
+beside it](images/desktop/artist.jpg)
+
+Enter or a double-click opens an artist's page: their photo, Star and Show
+in library (`o`), then their discography as one grid. Each sleeve says
+whether you have it, how much of it (5 of 22), or that it is new. Albums and
+EPs or Everything (`a`) chooses what is shown. Beside it are their top
+tracks, with Get the missing, and the artists they sound like.
 
 ## Settings
 
-![The settings screen: settings in sections for downloads, identifying
-tracks, extras, appearance and the app, each with a switch or a choice and
-a line on what it does](images/desktop/settings.jpg)
+![Settings in four tabs, Downloads open: the audio format, converting
+existing tracks, choosing tracks before downloading, the library folder and
+extra yt-dlp arguments](images/desktop/settings.jpg)
 
-`,`, or the settings button in the header, opens the settings in sections:
-downloads, identifying tracks, extras, appearance and the app. Each says
-what it does beside its switch or choice, and one set on the command line
-says so and stays as the flag set it. A click, or Enter or space, changes a
-setting and writes it to the config, so the terminal app picks it up too.
-The format and the player are picked by name. Next theme, under Appearance,
-and `^t` switch between the same five themes as the terminal, plus any of
-your own.
+Settings in the sidebar, or `,`, opens the settings in four tabs: General,
+Downloads, Tagging and Appearance. Each says what it does beside its switch
+or choice, and one set on the command line says so and stays as the flag set
+it. A click, or Enter or space, changes a setting and writes it to the
+config, so the terminal app picks it up too. The format and the player are
+picked by name, and the theme by its swatch; `^t` walks the same five themes
+as the terminal, plus any of your own. A new install opens in graphite.
 
 ## Several links
 
@@ -149,7 +177,7 @@ Paste several links anywhere in the window, outside a text box, and earworm
 queues them and downloads them one after another, as in the
 [terminal](workflow.md#several-links-at-once). The link field on the first
 screen and in the `n` dialog takes several too: the first is the answer and
-the rest are queued behind it. The queue screen (`Q`, or the queue's chip)
+the rest are queued behind it. The queue screen (`Q`, or Downloads in the sidebar)
 has link fields at the top for typing links one at a time: Enter or Another
 link gives you a new field, and Queue (or ⌘Enter) queues them all. A field
 whose link was refused stays, with the reason under it, and a paste of
@@ -162,12 +190,13 @@ close the app is offered back at the next start.
 ## Keys and the mouse
 
 Every key in [keys](keys.md) works here. Two are the desktop app's own: `w`
-switches tiles and a table, and `*` on an artist's page stars them. The mouse is another way to do the same things: clicking a
-tile or row moves the cursor there, double-clicking a folder or an artist
-opens it, and the pills, toolbar buttons and sheet buttons do what a key
-does: most press it, and the rest set the same state the key walks to, as
-the kind and sort buttons do for `a` and `s`. The bar and `h` name the keys. On a Mac the ⌘ shortcuts are left alone, so ⌘c copies
-and ⌘v pastes. On Linux `^c` quits, as it does in the terminal.
+switches tiles and a table, and `*` on an artist's page stars them. ⌘K, `h`
+or `?` opens a palette of this screen's keys: type to find one, and Enter
+runs it. The mouse is another way to do the same things: one click opens an
+album or playlist and moves the cursor anywhere else, a right-click shows
+the details, and the sidebar, toolbar and drawer buttons do what a key does.
+On a Mac the other ⌘ shortcuts are left alone, so ⌘c copies and ⌘v pastes.
+On Linux `^c` quits, as it does in the terminal.
 
 ## Updates
 

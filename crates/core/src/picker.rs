@@ -235,6 +235,8 @@ mod tests {
             title: name.to_string(),
             artist: None,
             year: None,
+            unconfirmed: 0,
+            departed: 0,
         }
     }
 

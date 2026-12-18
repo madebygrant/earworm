@@ -15,7 +15,7 @@ function run(state: State, ...messages: Msg[]): State {
 }
 
 const shelf = (name: string): Shelf => ({
-  path: `/music/${name}`, name, url: null, tracks: 1, missing: 0, synced: null, files: [], playlist: null, kind: null, title: name, artist: null, year: null,
+  path: `/music/${name}`, name, url: null, tracks: 1, missing: 0, synced: null, files: [], playlist: null, kind: null, title: name, artist: null, year: null, unconfirmed: 0, departed: 0,
 });
 const tracks = (...statuses: Track["status"][]): Track[] =>
   statuses.map((status, i) => ({ ...(sample("Tracks") as { Tracks: Track[] }).Tracks[0], index: i + 1, status }));
@@ -171,5 +171,25 @@ describe("the reducer", () => {
     expect(s.stage).toBe("failed");
     s = run(s, "Restart");
     expect([s.done, s.tracks, s.view]).toEqual([null, [], "Tracks"]);
+  });
+
+  // Matches are for one row of this run: an answer naming a track the run no longer has is dropped, and a
+  // restart forgets both the matches and the scan's guess.
+  it("keeps candidates for a track in the run, and a restart forgets them and the kind guess", () => {
+    const answer = sample("Candidates") as Extract<Msg, { Candidates: unknown }>;
+    let s = run({ ...initial(statuses), tracks: tracks("Weak") }, sample("KindGuess"), answer);
+    expect(s.kindGuess).toBe("Album");
+    expect(s.candidates?.index).toBe(1);
+    expect(run({ ...initial(statuses), tracks: [] }, answer).candidates).toBeNull();
+    s = run(s, "Restart");
+    expect([s.kindGuess, s.candidates]).toEqual([null, null]);
+  });
+
+  // The desktop's words are core's, sent at start beside the terminal's.
+  it("is sent a desktop word for every status, with failures apart from guesses", () => {
+    const word = (status: string) => statuses.find((w) => w.status === status)!;
+    expect(statuses.every((w) => w.desktop.length > 0)).toBe(true);
+    expect([word("Weak").unconfirmed, word("Failed").unconfirmed, word("Failed").look]).toEqual([true, false, true]);
+    expect([word("Ok").quiet, word("Have").desktop]).toEqual([true, "Already have"]);
   });
 });

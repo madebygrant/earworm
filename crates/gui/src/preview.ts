@@ -4,6 +4,7 @@
 // `logs`, `mode` and `tokens` set the page's own state. `?keys=25:b,25:Enter` presses keys before the
 // message at that index, for screens a message alone never opens, such as an artist's page. Never in a build.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { Shelf } from "./lib/protocol";
 
 const q = new URLSearchParams(location.search);
 const session = await fetch(`/@fs${q.get("file")}`).then((r) => r.json());
@@ -88,17 +89,25 @@ mockIPC(
       case "formats":
         return [["m4a", "m4a"], ["opus", "opus"], ["mp3", "mp3"], ["flac", "flac"], ["vorbis", "ogg"], ["alac", "m4a"]];
       case "players":
-        return [["cliamp", "cliamp"], ["system", "your default player"]];
+        return [["cliamp", "cliamp"], ["system", "your default player"], ["kurodeck", "Kurodeck"]];
+      case "enqueue_fields":
+        return { said: "queued 1", problems: (args as { fields: string[] }).fields.map((f) => (/youtu\.?be/.test(f) ? null : "not a YouTube link")) };
+      case "theme_swatches":
+        return [["graphite", "#141417", "#EDEBE6", "#F2B84B"], ["warm", "#372825", "#ECDFC0", "#D6B460"], ["cool", "#1B2230", "#E4E9F2", "#7FB2E8"], ["neon", "#1A0A2C", "#F2E9FF", "#FF4FD8"], ["light", "#F7F3EC", "#26221E", "#7C540E"]];
+      case "attention":
+        return (a.library as Shelf[])
+          .map((s, at) => ({ at, unconfirmed: s.unconfirmed ?? 0, missing: s.missing, departed: s.departed ?? 0 }))
+          .filter((r) => r.unconfirmed + r.missing + r.departed > 0);
       case "release_rows":
         return (a.rows as { kind: string }[]).map((r, i) => (a.allKinds || ["album", "ep"].includes(r.kind) ? i : -1)).filter((i) => i >= 0);
       // Core's cycles and labels, for the library's kind and sort groups.
       case "next_kind": {
         const next = ({ null: "Album", Album: "Playlist", Playlist: "Custom", Custom: null } as Record<string, string | null>)[String(a.only)];
-        return [next, ({ null: "every folder", Album: "albums", Playlist: "playlists", Custom: "custom playlists" } as Record<string, string>)[String(next)]];
+        return [next, ({ null: "Everything", Album: "Albums", Playlist: "Playlists", Custom: "Mixes" } as Record<string, string>)[String(next)]];
       }
       case "next_sort": {
         const next = ({ Name: "Synced", Synced: "Missing", Missing: "Name" } as Record<string, string>)[String(a.sort)];
-        return [next, ({ Name: "name", Synced: "last synced", Missing: "most missing" } as Record<string, string>)[next]];
+        return [next, ({ Name: "Name", Synced: "Recently updated", Missing: "Most missing" } as Record<string, string>)[next]];
       }
       // Nothing new for anyone: the session has no release check to replay.
       case "new_titles":

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Back from "./Back.svelte";
   import { onDestroy } from "svelte";
   import { press } from "../lib/keys";
   import { askPictures, screens, showPage } from "../lib/screens.svelte";
@@ -44,7 +43,6 @@
 
 <section class="view walled">
   <div class="look">
-    <Back />
     <div class="scroll artists" bind:this={list}>
       {#if fresh.length}
         <section class="fresh">

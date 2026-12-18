@@ -2,9 +2,9 @@
    lacks it, so main.rs derives card2, glass, accent2, glow and scrim. */
 /* graphite until core's palette is painted over it, with its derived slots as main.rs works them out. */
 :root { color-scheme: dark;
-  --text:#F1F2F4; --accent:#9DB7FF; --cursor:#7CDDB2; --warn:#F5B867; --error:#FF8F87; --muted:#A0A6B2;
-  --rule:#4E525C; --surface:#262A31; --unsure:#B9BEC8; --ink:#16181D; --near:#1D2026; --far:#121418;
-  --card2:#1C1F25; --glass:rgba(38, 42, 49, 0.82); --accent2:#6C7EAE; --glow:rgba(157, 183, 255, 0.22); --scrim:rgba(18, 20, 24, 0.78); }
+  --text:#EDEBE6; --accent:#F2B84B; --cursor:#6FD3C9; --warn:#FF9A76; --error:#FF8080; --muted:#A3A09A;
+  --rule:#46464C; --surface:#1A1A1D; --unsure:#D8BE96; --ink:#1A1406; --near:#141417; --far:#0C0C0E;
+  --card2:#131316; --glass:rgba(26, 26, 29, 0.82); --accent2:#A27C36; --glow:rgba(242, 184, 75, 0.22); --scrim:rgba(12, 12, 14, 0.78); }
 /* light on a light system, so the window does not open dark and then flip. */
 @media (prefers-color-scheme: light) { :root { color-scheme: light;
   --text:#26221E; --accent:#7C540E; --cursor:#116E62; --warn:#845206; --error:#AA2828; --muted:#696258;
@@ -31,10 +31,11 @@ main.app { display: grid; min-height: 0; }
 .console { position: fixed; left: 0; right: 0; bottom: 84px; background: var(--surface); border-top: 1px solid var(--accent); padding: 4px 16px; display: flex; gap: 1ch; z-index: 6; }
 .console input { flex: 1; outline: none; }
 /* The redesign's chrome: header, the screens between, then the floating bar. Room for the traffic lights. */
-.shell { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; padding: 18px 24px 16px; }
-main.app, main.app.no-detail { grid-template-columns: minmax(0, 1fr) var(--sheet); gap: 18px; }
-main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 1100px) { main.app, main.app.no-detail { grid-template-columns: minmax(0, 1fr); } }
+/* The sidebar, then a column of the header, the screen and the dock. */
+.shell { height: 100%; display: grid; grid-template-columns: 228px minmax(0, 1fr); }
+.column { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; padding: 18px 24px 0; }
+main.app { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) { .shell { grid-template-columns: 64px minmax(0, 1fr); } }
 /* A wall: its toolbar stays put while the sleeves scroll under it, and the log keeps its third. */
 .view.walled { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* A run: its counts and table, and its own card where the sheet would be. */
@@ -86,11 +87,7 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 .look .crumb .brief { overflow: hidden; font-size: 12px; font-weight: 500; }
 .look .crumb b { color: var(--text); }
 
-.look nav.pills { flex: none; display: flex; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
-.look nav.pills button { color: var(--muted); padding: 8px 16px; border-radius: 999px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
-.look nav.pills button .i { width: 17px; height: 17px; }
-.look nav.pills button:disabled, .look .tools button:disabled, .look .seg3 > button:disabled, .look .seg > button:disabled, .look .toolbar .go:disabled { opacity: .45; cursor: default; }
-.look nav.pills button.on { background: var(--card-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.look .tools button:disabled, .look .seg3 > button:disabled, .look .seg > button:disabled, .look .toolbar .go:disabled { opacity: .45; cursor: default; }
 .look .tools { flex: none; display: flex; gap: 8px; }
 .look .tools > * { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 999px; height: 38px; padding: 0 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .look .tools .search { width: 300px; color: var(--muted); font-weight: 500; }
@@ -100,34 +97,15 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 .look .tools .search input::placeholder { color: var(--muted); }
 .look .tools .search .x { color: var(--muted); font-size: 12px; padding: 2px 4px; }
 .look .tools .search .x:hover { color: var(--text); }
-.look .tools .add { background: var(--accent); color: var(--ink); border-color: var(--accent); font-weight: 800; }
 .look .tools .icon { width: 38px; padding: 0; justify-content: center; color: var(--muted); }
 .look .tools .icon.on { background: var(--card-2); color: var(--text); }
 .look .crumb .up { color: var(--accent); font-weight: 700; }
 .look .crumb .up:hover { text-decoration: underline; }
-/* Above a screen, the way back Esc would take. */
-.look .back { align-self: flex-start; flex: none; margin: 0 0 6px; color: var(--accent); font-weight: 700; }
-.look .back:hover { text-decoration: underline; }
-/* The run's chip: its name may be cut, its count never is, as in the crumb. */
-.look .tools .run { max-width: 280px; min-width: 0; }
-.look .tools .run.on { background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); }
-.look .tools .run .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.look .tools .run .said { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.look .tools .run .said.warn { color: var(--warn); }
-.look .tools .run .said.error { color: var(--error); }
-.look .tools .run .progress { flex: none; width: 48px; }
 
 .look .seg3 { display: flex; gap: 2px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; align-items: center; }
 .look .seg3 > * { width: 34px; height: 30px; border-radius: 999px; display: grid; place-items: center; color: var(--muted); }
 .look .seg3 > .on { background: var(--card-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 
-/* A quiet strip: each hint a key and a word, no badges, and the counts on the right. */
-.look footer.bar { display: flex; align-items: center; gap: 18px; padding: 8px 4px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 500; }
-.look footer.bar kbd { font: 600 12px var(--mono); color: var(--text); background: none; padding: 0; margin-right: 6px; }
-.look footer.bar .hints { flex: 1; min-width: 0; display: flex; gap: 18px; overflow: hidden; white-space: nowrap; }
-.look footer.bar .hot { color: var(--error); }
-.look footer.bar .tally { flex: none; display: flex; gap: 14px; color: var(--text); }
-.look footer.bar .progress { flex: 0 1 180px; }
 .look .progress { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .look .progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
 
@@ -294,9 +272,6 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 @keyframes settle { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .look .status.fade, .look .gauge .fill { animation: none; transition: none; } }
 
-@media (max-width: 1100px) { .look .sheet { display: none; } }
-/* Narrow windows keep the icons; each button's title still names it. */
-@media (max-width: 1240px) { .look nav.pills button span, .look .tools .add span, .look .tools .run .name { display: none; } .look .tools .search { width: 220px; } }
 @media (max-width: 860px) { .look .crumb { display: none; } }
 
 /* Questions and overlays: a card over a scrim, the key hints as badges and words. */
@@ -309,7 +284,6 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 .look .dialog h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
 .look .dialog p { margin: 0; }
 .look .dialog .note { color: var(--muted); font-weight: 500; }
-.look .dialog .reason { color: var(--error); font-size: 13px; }
 .look .menu { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .look .menu li { display: flex; gap: 12px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; cursor: pointer; }
 .look .menu li.cur { background: var(--card-2); box-shadow: inset 3px 0 0 var(--accent); }
@@ -427,9 +401,9 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 /* A table's secondary columns: the number, the folder, the year. */
 .look td.a { color: var(--muted); font-size: 13px; }
 /* The pick gate's buttons are the sheet's; below the width that hides the sheet they move up here. */
-.look .toolbar .go { display: none; padding: 7px 16px; border-radius: 999px; font-weight: 700; background: var(--accent); color: var(--ink); }
+.look .toolbar .go { display: inline-flex; gap: 8px; align-items: center; padding: 7px 16px; border-radius: 999px; font-weight: 700; background: var(--accent); color: var(--ink); }
 .look .toolbar .go.plain { background: none; color: var(--text); border: 1px solid var(--line); }
-@media (max-width: 1100px) { .look .toolbar .go { display: inline-flex; gap: 8px; align-items: center; } }
+
 
 /* The queue: its Clear button shows at every width, unlike the pick gate's, which the sheet has when wide. */
 .look .toolbar .clear, .look .dialog .acts button { display: inline-flex; gap: 8px; align-items: center; padding: 7px 16px; border-radius: 999px; font-weight: 700; background: none; color: var(--text); border: 1px solid var(--line); }
@@ -516,12 +490,6 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 .look .newcard .words small { color: var(--muted); font-size: 13px; }
 .look .newcard .chip { position: static; }
 
-/* The library's banner for new releases from starred artists. */
-.look .banner { flex: none; display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); text-align: left; font-size: 14px; }
-.look .banner i { width: 10px; height: 10px; border-radius: 999px; background: var(--accent); flex: none; }
-.look .banner > span:nth-child(2) { flex: 1; min-width: 0; }
-.look .banner .go { background: none; padding: 0; color: var(--accent); font-weight: 700; }
-.look .banner:hover { border-color: var(--accent); }
 
 /* The sheet's quiet links and its line under the title. */
 .look .sheet .sub { margin: -10px 0 0; color: var(--accent); font-weight: 600; }
@@ -561,3 +529,154 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 .look .switch[aria-checked="true"] i { background: var(--ink); }
 .look .switch:disabled, .look .settings .seg button:disabled { opacity: .45; cursor: default; }
 .look .settings .plain { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The sidebar: where you can go, always on screen. Narrow, it keeps only the icons. */
+.look nav.side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 16px; background: var(--far); border-right: 1px solid var(--line); }
+.look nav.side .logo { padding: 2px 8px 16px; font-size: 18px; }
+.look nav.side .logo i { width: 26px; height: 26px; }
+.look nav.side h2 { margin: 16px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.look nav.side button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 9px; color: var(--muted); font-weight: 600; text-align: left; }
+.look nav.side button:hover:not(:disabled) { color: var(--text); }
+.look nav.side button.on { background: var(--card); color: var(--text); }
+.look nav.side button:disabled { opacity: .45; cursor: default; }
+.look nav.side .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look nav.side .n { flex: none; font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.look nav.side .badge { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--accent); font-size: 12px; font-weight: 700; }
+.look nav.side .dot { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--cursor); }
+.look nav.side .sub { min-height: 30px; padding-left: 38px; font-size: 13px; font-weight: 500; }
+.look nav.side .add { justify-content: center; min-height: 42px; margin: 0 2px 6px; background: var(--accent); color: var(--ink); font-weight: 800; }
+.look nav.side .add:hover:not(:disabled) { color: var(--ink); }
+.look nav.side .fill { flex: 1; min-height: 16px; }
+@media (max-width: 760px) { .look nav.side .name, .look nav.side .n, .look nav.side h2, .look nav.side .sub, .look nav.side .logo, .look nav.side .add span { display: none; } }
+.look .tools .search kbd.hint { margin-left: auto; color: var(--muted); }
+
+/* The dock: what is happening, wherever you are. */
+.look footer.dock { display: flex; align-items: center; gap: 18px; padding: 10px 2px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.look footer.dock .now { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.look footer.dock .line { display: flex; gap: 14px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.look footer.dock .line .fill { flex: 1; }
+.look footer.dock .log { flex: none; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+.look footer.dock .log.warn { color: var(--warn); border-color: var(--warn); }
+.look footer.dock .round:disabled { opacity: .45; cursor: default; }
+.look footer.dock .player { flex: none; display: flex; align-items: center; gap: 10px; }
+.look footer.dock .round { width: 34px; height: 34px; border-radius: 17px; border: 1px solid var(--line); display: grid; place-items: center; }
+.look footer.dock .said { display: flex; flex-direction: column; line-height: 1.25; max-width: 280px; }
+.look footer.dock .said b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The details drawer, over the screen's right edge while it is asked for. */
+.drawer { position: fixed; top: 76px; right: 24px; bottom: 72px; width: var(--sheet); z-index: 4; display: flex; }
+.drawer .look .sheet { flex: 1; box-shadow: 0 20px 60px var(--scrim); }
+@media (max-width: 1100px) { .drawer .look .sheet { display: flex; } }
+
+/* The ⌘K palette: every key this screen has, searchable, each one runnable. */
+.look .dialog.palette { width: min(100%, 620px); padding: 0; gap: 0; overflow: hidden; }
+.look .palette input { padding: 16px 18px; font-size: 16px; border-bottom: 1px solid var(--line); outline: none; caret-color: var(--accent); }
+.look .palette .list { max-height: 56vh; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; }
+.look .palette h4 { margin: 12px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.look .palette .list button { display: flex; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.look .palette .list button.cur { background: var(--card-2); }
+.look .palette .list button:disabled { color: var(--muted); cursor: default; }
+.look .palette .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 10px; font-size: 13px; }
+.look .palette .none { padding: 10px; color: var(--muted); }
+.look .palette .foot { display: flex; gap: 18px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+/* Home: what needs you and what is new, over the library's wall. */
+.look .home { flex: none; display: flex; flex-direction: column; gap: 22px; margin-bottom: 22px; }
+.look .home h2 { margin: 0 0 10px; font-size: 17px; font-weight: 800; }
+.look .home h2 .muted { font-size: 14px; font-weight: 600; }
+.look .fix { display: flex; gap: 14px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.look .fix .sleeve { position: relative; width: 52px; height: 52px; flex: none; border-radius: 8px; overflow: hidden; }
+.look .fix .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.look .fix .words b, .look .fix .words small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look .fix .words small { font-size: 13px; font-weight: 600; }
+.look .fix button { flex: none; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); font-weight: 700; }
+.look .fix button:hover:not(:disabled) { border-color: var(--accent); }
+.look .fix button:disabled { opacity: .45; cursor: default; }
+
+/* A tile is a sleeve with its caption under it, so the art stays clean. */
+.look .s.sleeved { aspect-ratio: auto; overflow: visible; display: flex; flex-direction: column; gap: 8px; place-items: initial; background: none; box-shadow: none; color: var(--text); font-size: 13px; font-weight: 400; }
+.look .s.sleeved .sq { position: relative; display: block; aspect-ratio: 1; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px var(--scrim); }
+.look .s.sleeved .sq.empty { background: var(--card); border: 1px dashed var(--line); box-shadow: none; }
+.look .s.sleeved .sq.empty > .art { background: none; }
+.look .s.sleeved .cap { position: static; padding: 0; background: none; font-weight: 700; }
+.look .s.sleeved.cur { outline: none; }
+.look .s.sleeved.cur .sq { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* The album's banners: one problem each, with the button that settles it. */
+.look .look-bar .go { margin-left: auto; padding: 6px 14px; }
+.look .look-bar.bad { border-color: var(--error); }
+.look .look-bar.bad button { margin-left: auto; }
+
+/* The review: one track at a time, over the screen it came from. */
+.look .review { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--far); overflow: auto; }
+.look .review header { display: flex; align-items: center; gap: 18px; padding: 16px 28px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.look .review .title { display: flex; flex-direction: column; gap: 2px; }
+.look .review .title .muted { font-size: 13px; }
+.look .review .fill { flex: 1; }
+.look .review .steps { display: flex; gap: 4px; }
+.look .review .steps i { width: 24px; height: 6px; border-radius: 3px; background: var(--line); }
+.look .review .steps i.done { background: var(--cursor); }
+.look .review .steps i.now { background: var(--accent); }
+.look .review .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.look .review .plain, .look .review .acts .plain { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); font-weight: 600; }
+.look .review .pair { display: flex; flex-wrap: wrap; gap: 28px; padding: 32px 40px; justify-content: center; align-items: flex-start; }
+.look .review section { flex: 1 1 380px; max-width: 540px; display: flex; flex-direction: column; gap: 12px; }
+.look .review h2, .look .review h3 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.look .review h3 { margin-top: 10px; }
+.look .review .arrow { align-self: center; color: var(--muted); font-size: 26px; }
+.look .review .card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.look .review .card.found { border: 2px solid var(--accent); }
+.look .review .was { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.look .review .match { display: flex; gap: 16px; align-items: center; }
+.look .review .cover { position: relative; width: 104px; height: 104px; flex: none; border-radius: 10px; overflow: hidden; background: var(--card-2); }
+.look .review .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.look .review .match .words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.look .review .match .name { font-size: 26px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.look .review .why { margin: 0; font-size: 13px; font-weight: 600; }
+.look .review .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+.look .review .acts .go { flex: 1 1 140px; padding: 12px 20px; font-size: 15px; }
+.look .review .keys { font-size: 12px; }
+.look .review .alts { display: flex; flex-direction: column; border-radius: 14px; background: var(--card); overflow: hidden; }
+.look .review .alts button { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-top: 1px solid var(--line); text-align: left; }
+.look .review .alts button:first-child { border-top: 0; }
+.look .review .alts button:hover:not(:disabled) { background: var(--card-2); }
+.look .review .alts .cover { width: 40px; height: 40px; border-radius: 6px; }
+.look .review .alts .words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.look .review .alts .words b, .look .review .alts .words small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The pick gate says what the link holds before anything downloads; the link question offers a queue. */
+.look .pickhead { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 4px 0 14px; }
+.look .pickhead .kicker { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.look .pickhead h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+.look .pickhead .text { color: var(--text); }
+.look .toolbar .fill { flex: 1; }
+.look .dialog .acts { display: flex; justify-content: flex-end; gap: 10px; }
+.look .dialog .acts .plain { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; }
+
+/* An artist: the discography, with top tracks and who they sound like beside it. */
+.look .sides { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.look .sides .disc { flex: 2 1 480px; min-width: 0; }
+.look .sides aside { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.look .sides aside .head { margin: 0 0 6px; }
+.look .sides aside h2 { margin: 0 0 6px; }
+.look .sides .more { color: var(--accent); font-size: 13px; font-weight: 700; }
+.look .sides section.on > .head h2, .look .sides section.on > h2 { color: var(--accent); }
+.look .sides .rel.unheld .cover img { opacity: .55; }
+.look .rel .chip.good { background: var(--cursor); }
+.look .rel .chip.warn { background: var(--warn); }
+.look .rel .chip.live { background: var(--accent); }
+.look .people.small { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.look .people.small .person { padding: 8px 4px; }
+.look .people.small .person .photo { width: 64px; height: 64px; font-size: 22px; }
+.look .people.small .person b { font-size: 12px; }
+.look ol.top li { grid-template-columns: 2ch minmax(0, 1fr) auto; }
+
+/* Settings in four tabs, the theme as swatches. */
+.look .settings.tabbed { grid-template-columns: minmax(0, 1fr); }
+.look .settings.tabbed .tabs { margin: 6px 0 14px; }
+.look .swatches { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 60%; }
+.look .swatches button { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+.look .swatches button.on { border-color: var(--accent); }
+.look .swatches .chip { position: relative; top: auto; left: auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; font-size: 12px; text-transform: none; }
+.look .swatches .chip i { width: 8px; height: 8px; border-radius: 4px; }
+.look .look-bar.bad button { background: var(--error); }
