@@ -1238,6 +1238,7 @@ fn draw_settings(frame: &mut Frame, app: &mut App, area: Rect) {
         Value::Switch(on) => if *on { "on" } else { "off" }.to_string(),
         Value::Format(name) => name.clone(),
         Value::Icons(icons) => icons.name().to_string(),
+        Value::Player(choice) => choice.name().to_string(),
         Value::Theme if app.theme_overridden => format!("{} + [colors]", app.theme_name),
         Value::Theme => app.theme_name.clone(),
         Value::Fixed(text) => text.clone(),
@@ -2258,7 +2259,11 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
             format!("   ♪ cliamp {}", if app.playback.playing { "▶" } else { "⏸" }),
             Style::new().fg(p.cursor),
         )),
-        Player::Stopped => hints.push(("   ♪ cliamp off".to_string(), Style::new().fg(p.muted))),
+        // Only the answer to "where did `p` go" while `p` is cliamp's.
+        Player::Stopped if app.player_choice() == earworm_core::player::Choice::Cliamp => {
+            hints.push(("   ♪ cliamp off".to_string(), Style::new().fg(p.muted)));
+        }
+        Player::Stopped => {}
         Player::Missing => {}
     }
     // `h` types a letter in the picker, which has its own F1 hint, and in the search box.
@@ -2359,6 +2364,16 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
 /* One entry per line in three aligned columns, widths measured from the
    content: the old single-string-per-group layout could not line anything up,
    and a six-character group label ate its own separator. */
+/// What `p` does in the help, for a list, a playlist and a run, in the words of the chosen player.
+fn play_words(app: &App) -> (&'static str, &'static str, &'static str) {
+    match app.player_choice() {
+        earworm_core::player::Choice::Cliamp => ("hand this list to cliamp", "hand this playlist to cliamp", "play it in cliamp"),
+        earworm_core::player::Choice::System => {
+            ("open this list in your default player", "open this playlist in your default player", "play it in your default player")
+        }
+    }
+}
+
 fn draw_help(frame: &mut Frame, app: &App) {
     let p = app.theme;
     let mut rows: Vec<(&str, &str, &str)> = vec![
@@ -2390,7 +2405,7 @@ fn draw_help(frame: &mut Frame, app: &App) {
             ("", "x", "take it off this list, never off disk"),
         ]);
         if app.can_play() {
-            rows.push(("play", "p", "hand this list to cliamp"));
+            rows.push(("play", "p", play_words(app).0));
         }
         rows.extend([("view", "l", "yt-dlp output"), ("back", "Esc", "the library"), ("quit", "q  ^c", "")]);
     } else if app.view == View::Artists {
@@ -2461,9 +2476,11 @@ fn draw_help(frame: &mut Frame, app: &App) {
            so a folder with no playlist file to hand over loses one and keeps
            the other. The group's label goes on whichever row is first. */
         if app.can_play_shelf() {
-            rows.push(("play", "p", "hand this playlist to cliamp"));
-            rows.push(("", "space", "play/pause cliamp"));
-        } else if app.can_play() {
+            rows.push(("play", "p", play_words(app).1));
+            if app.can_toggle() {
+                rows.push(("", "space", "play/pause cliamp"));
+            }
+        } else if app.can_toggle() {
             rows.push(("play", "space", "play/pause cliamp"));
         }
         rows.extend([
@@ -2508,7 +2525,7 @@ fn draw_help(frame: &mut Frame, app: &App) {
                 ("", "S", "sync this playlist"),
             ]);
             if app.can_play() {
-                rows.push(("", "p", "play it in cliamp"));
+                rows.push(("", "p", play_words(app).2));
             }
             if app.undoable.is_some() {
                 rows.push(("", "u", "undo the last tag change"));
@@ -3463,6 +3480,7 @@ mod tests {
                     .collect(),
                 playlist: Some(std::path::PathBuf::from("/music/Focus/Focus.m3u8")),
                 kind: None,
+                ..Shelf::default()
             },
             Shelf {
                 path: std::path::PathBuf::from("/music/Road trip"),
@@ -3478,6 +3496,7 @@ mod tests {
                 ],
                 playlist: None,
                 kind: None,
+                ..Shelf::default()
             },
         ]
     }
@@ -3497,6 +3516,7 @@ mod tests {
                 folder: None,
                 track: title.map(str::to_string),
                 playing: true,
+                playable: true,
             }));
             let mut terminal = Terminal::new(TestBackend::new(width, 12)).unwrap();
             terminal.draw(|f| super::draw(f, &mut app)).unwrap();
@@ -4827,6 +4847,7 @@ mod tests {
                 folder: folder.map(std::path::PathBuf::from),
                 track: None,
                 playing,
+                playable: true,
             }));
             let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
             terminal.draw(|f| super::draw(f, &mut app)).unwrap();
@@ -4871,8 +4892,10 @@ mod tests {
             app.apply(Msg::Library { shelves: shelves(), show: true });
             app.intro_done = true;
             app.show_help = true;
+            // As `serve` sends it with cliamp chosen.
             app.apply(Msg::Player(crate::protocol::Playback {
                 player,
+                playable: player.ready(),
                 ..Default::default()
             }));
             let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
@@ -5604,6 +5627,7 @@ mod tests {
             app.done = Some(Ok("finished".into()));
             app.apply(Msg::Player(crate::protocol::Playback {
                 player: state,
+                playable: state.ready(),
                 ..Default::default()
             }));
             app.show_help = true;
@@ -6120,7 +6144,7 @@ mod tests {
     fn a_setting_row_shows_its_value_and_where_it_came_from() {
         use crate::config::{Row, Source, Value, When};
         let mut app = artists_app();
-        let row = |key: &str, value, source, when| Row { key: key.into(), value, source, what: "what it does".into(), when };
+        let row = |key: &str, value, source, when| Row { key: key.into(), value, source, what: "what it does".into(), when, label: String::new(), group: crate::config::Group::App, desktop: true };
         let rows = vec![
             row("theme", Value::Theme, Source::Default, When::Now),
             row("cover", Value::Switch(false), Source::File, When::NextRun),
@@ -6231,7 +6255,7 @@ mod tests {
     }
 
     fn release(title: &str, year: u16, have: usize, of: Option<usize>) -> crate::protocol::AlbumRow {
-        crate::protocol::AlbumRow { id: 1, title: title.into(), year: Some(year), kind: "album".into(), have, of, new: false }
+        crate::protocol::AlbumRow { id: 1, title: title.into(), year: Some(year), kind: "album".into(), have, of, new: false, cover: String::new() }
     }
 
     #[test]
@@ -6306,7 +6330,7 @@ mod tests {
         let mut app = page_app(Ok(vec![]));
         app.page.section = crate::app::Section::Related;
         assert!(screen_of(&mut app, 90, 10).contains("asking Deezer who is like Can"));
-        let row = |name: &str, tracks| crate::protocol::RelatedRow { name: name.into(), fans: 900, tracks };
+        let row = |name: &str, tracks| crate::protocol::RelatedRow { name: name.into(), fans: 900, tracks, picture: String::new() };
         app.apply(Msg::Related { name: "Can".into(), rows: Ok(vec![row("Neu!", 3), row("Faust", 0)]) });
         let screen = screen_of(&mut app, 90, 10);
         let line = |name: &str| screen.lines().find(|l| l.contains(name)).unwrap_or_default().to_string();

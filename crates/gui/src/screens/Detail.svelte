@@ -75,7 +75,7 @@
 
   // A custom playlist has nothing upstream to sync and no folder of its own to show.
   function shelfActs(s: Shelf): Act[] {
-    const play: Act[] = m.playback.player === "Running" ? [{ key: "p", icon: "play", word: "play" }] : [];
+    const play: Act[] = m.playback.playable ? [{ key: "p", icon: "play", word: "play" }] : [];
     const folder: Act[] = s.kind === "Custom" ? [] : [{ key: "S", icon: "run", word: "sync" }];
     const show: Act[] = s.kind === "Custom" ? [] : [{ key: "O", icon: "folder", word: "show" }];
     return [

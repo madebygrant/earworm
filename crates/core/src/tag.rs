@@ -97,6 +97,32 @@ pub fn read(path: &Path) -> Result<Info> {
     })
 }
 
+/// What a library row says about an album, from one of its tracks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Heading {
+    /// The album artist, or the track's artist where there is none.
+    pub artist: String,
+    pub album: String,
+    pub year: Option<u16>,
+}
+
+/// An album's heading off one track, without the cover art or the audio properties `read` also parses.
+// The album artist first: a compilation's tracks are each somebody else's, and so can a guest's be.
+pub fn heading(path: &Path) -> Result<Heading> {
+    let file = Probe::open(path)
+        .context("cannot open file")?
+        .options(lofty::config::ParseOptions::new().read_cover_art(false).read_properties(false))
+        .read()
+        .context("cannot read audio")?;
+    let tag = file.primary_tag().or_else(|| file.first_tag());
+    let album_artist = tag.and_then(|t| t.get_string(ItemKey::AlbumArtist)).filter(|a| !a.trim().is_empty());
+    Ok(Heading {
+        artist: album_artist.map_or_else(|| tag.and_then(|t| t.artist()).unwrap_or_default().to_string(), str::to_string),
+        album: tag.and_then(|t| t.album()).unwrap_or_default().to_string(),
+        year: tag.and_then(|t| t.date()).map(|d| d.year),
+    })
+}
+
 /// Artist, title and album only, without the cover art or the audio properties `read` also parses.
 // The artist index reads every file in the library, and an embedded cover is most of each read.
 pub fn brief(path: &Path) -> Result<(String, String, String)> {
@@ -1794,6 +1820,28 @@ mod tests {
             .ok()
             .filter(|s| s.success())
             .map(|_| ())
+    }
+
+    // A compilation's first track is one performer; the album artist is who the record is by.
+    #[test]
+    fn an_albums_heading_prefers_the_album_artist() {
+        let dir = std::env::temp_dir().join(format!("earworm-heading-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let track = dir.join("01 - A.opus");
+        if crate::worker::tests::tiny_opus(&track).is_none() {
+            eprintln!("no ffmpeg, skipping");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        set_fields(&track, &Fields { artist: "Spice Girls".into(), title: "Wannabe".into(), album: "Now 35".into(), year: Some(1996) }).unwrap();
+        assert_eq!(heading(&track).unwrap(), Heading { artist: "Spice Girls".into(), album: "Now 35".into(), year: Some(1996) });
+        with_tag(&track, |tag| {
+            tag.insert_text(ItemKey::AlbumArtist, "Various Artists".into());
+        })
+        .unwrap();
+        assert_eq!(heading(&track).unwrap().artist, "Various Artists");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     // Small enough for a tile, made once per cover whatever happens to the tags around it, shared by files

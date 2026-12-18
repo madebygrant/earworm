@@ -500,7 +500,7 @@ fn finish(
            hidden on the next. */
         let playable = folder_of(tracks)
             .filter(|f| player::playlist_of(f).is_some())
-            .filter(|_| player::running());
+            .filter(|_| cfg.player.ready());
         let _ = tx.send(Msg::Done {
             result: result.clone(),
             stage: "finished".into(),
@@ -530,7 +530,7 @@ fn finish(
         }
         rows.push(("keep this open".into(), Answer::Keep));
         if playable.is_some() {
-            rows.push(("play it in cliamp".into(), Answer::Play));
+            rows.push((format!("play it in {}", cfg.player.label()), Answer::Play));
         }
         rows.push(("sync another playlist".into(), Answer::Another));
         /* "Next time as flac" is a thought people have at the end of a run,
@@ -552,13 +552,14 @@ fn finish(
         match chosen {
             Some(Answer::Play) => {
                 if let Some(folder) = playable.clone() {
-                    match player::load(&folder) {
+                    let name = cfg.player.name();
+                    match player::play(cfg.player, &folder) {
                         Ok(said) => {
                             let _ = tx.send(Msg::Flash(said));
                         }
                         Err(err) => {
-                            let _ = tx.send(Msg::Log(format!("cliamp: {err}")));
-                            let _ = tx.send(Msg::Flash(format!("cliamp: {err}")));
+                            let _ = tx.send(Msg::Log(format!("{name}: {err}")));
+                            let _ = tx.send(Msg::Flash(format!("{name}: {err}")));
                         }
                     }
                 }
@@ -663,8 +664,18 @@ pub fn shelves(dir: &Path) -> Vec<(Shelf, manifest::Sidecar)> {
                resolver the sync and `open_shelf` ask, so the row cannot
                disagree with what a run would decide about the same folder. */
             let kind = manifest::kind_of(&path, &sidecar).map(|(kind, _)| kind);
+            let name: String = path.file_name().unwrap_or_default().to_string_lossy().into();
+            // One file's tags, and only an album's: a playlist's first track says nothing about the rest.
+            let first = (kind == Some(manifest::Kind::Album))
+                .then(|| files.iter().find(|(_, here)| *here))
+                .flatten()
+                .and_then(|(file, _)| tag::heading(&path.join(file)).ok());
+            let (title, artist, year) = heading(&name, kind, first);
             let shelf = Shelf {
-                name: path.file_name().unwrap_or_default().to_string_lossy().into(),
+                title,
+                artist,
+                year,
+                name,
                 url: sidecar.url.clone(),
                 kind,
                 tracks: files.len() - missing,
@@ -679,6 +690,17 @@ pub fn shelves(dir: &Path) -> Vec<(Shelf, manifest::Sidecar)> {
         .collect();
     found.sort_by(|a, b| a.0.name.cmp(&b.0.name));
     found
+}
+
+/// A library row's title, artist and year: an album's from its first track's tags, anything else from its name.
+fn heading(name: &str, kind: Option<manifest::Kind>, first: Option<tag::Heading>) -> (String, Option<String>, Option<u16>) {
+    let bare = kind.map_or_else(|| name.to_string(), |k| manifest::without_marker(name, k));
+    let Some(first) = first.filter(|_| kind == Some(manifest::Kind::Album)) else {
+        return (bare, None, None);
+    };
+    let title = if first.album.trim().is_empty() { bare } else { first.album };
+    let artist = Some(lookup::lead_artist(&first.artist)).filter(|a| !a.trim().is_empty());
+    (title, artist, first.year)
 }
 
 /// What the library screen draws: the folders, then the custom playlists, by name.
@@ -705,6 +727,7 @@ pub fn library_all(dir: &Path) -> Vec<Shelf> {
         let present = files.iter().filter(|(_, here)| *here).count();
         found.push(Shelf {
             path: playlists::path_of(dir, &list.name),
+            title: list.name.clone(),
             name: list.name,
             tracks: present,
             missing: files.len() - present,
@@ -3285,6 +3308,23 @@ fn set_icons(cfg: &mut Config, tx: &Sender<Msg>, icons: crate::icons::Icons) -> 
     Ok(())
 }
 
+fn set_player(cfg: &mut Config, tx: &Sender<Msg>, choice: player::Choice) -> Result<()> {
+    let name = choice.name();
+    match cfg.config_file.clone() {
+        Some(path) => {
+            config::save_player(&path, choice)?;
+            cfg.sources.insert("player", config::Source::File);
+            let _ = tx.send(Msg::Flash(format!("player: {name}, remembered")));
+        }
+        None => {
+            let _ = tx.send(Msg::Flash(format!("player: {name}, this run only")));
+        }
+    }
+    cfg.player = choice;
+    let _ = tx.send(settings(cfg));
+    Ok(())
+}
+
 fn set_format(cfg: &mut Config, tx: &Sender<Msg>, asker: &Asker) -> Result<()> {
     let options: Vec<String> = config::FORMATS
         .iter()
@@ -3394,7 +3434,10 @@ fn serve(
     // After the library is on screen, which is what reaching here means, and off this thread.
     discover::check_new(cfg.dir.clone(), tx.clone());
     loop {
-        if let Some(now) = watch.poll(player::probe()) {
+        // After every command, so a change of player is offered or withdrawn at once.
+        let mut now = player::probe();
+        now.playable = player::playable(cfg.player, &now);
+        if let Some(now) = watch.poll(now) {
             let _ = tx.send(Msg::Player(now));
         }
         let cmd = match cmds.recv_timeout(PROBE) {
@@ -3442,7 +3485,14 @@ fn serve(
                 let index = known.get_or_insert_with(|| artists::index(&cfg.dir));
                 let (found, rows, pending) = discover::page(&cfg.dir, index, &name, &mut deezer);
                 let _ = tx.send(Msg::Discography { name: name.clone(), found, rows });
+                if let Some(url) = discover::picture_of(&deezer, &name) {
+                    let _ = tx.send(Msg::Picture { name: name.clone(), url });
+                }
                 discover::count_later(name, pending, &deezer, tx.clone());
+                None
+            }
+            Cmd::Pictures(names) => {
+                discover::pictures_later(&cfg.dir, names, &deezer, tx.clone());
                 None
             }
             Cmd::GetAlbum { artist, title } => {
@@ -3548,6 +3598,10 @@ fn serve(
                 report(tx, set_icons(cfg, tx, icons));
                 None
             }
+            Cmd::Player(choice) => {
+                report(tx, set_player(cfg, tx, choice));
+                None
+            }
             Cmd::Rename(folder) => {
                 report(tx, rename_shelf(cfg, tx, &asker, tracks, &folder));
                 None
@@ -3609,27 +3663,34 @@ fn serve(
                 None
             }
             Cmd::PlayPlaylist(name) => {
-                match custom::play(&cfg.dir, &name) {
+                let player = cfg.player.name();
+                match custom::play(&cfg.dir, &name, cfg.player) {
                     Ok((said, folders)) => {
-                        let _ = tx.send(Msg::OnAir(Some((name, folders))));
+                        // The ▶ marker reads cliamp's poll, so another player's playback says nothing about it.
+                        if cfg.player == player::Choice::Cliamp {
+                            let _ = tx.send(Msg::OnAir(Some((name, folders))));
+                        }
                         let _ = tx.send(Msg::Flash(said));
                     }
                     Err(err) => {
-                        let _ = tx.send(Msg::Flash(format!("cliamp: {err}")));
-                        let _ = tx.send(Msg::Log(format!("cliamp: {err}")));
+                        let _ = tx.send(Msg::Flash(format!("{player}: {err}")));
+                        let _ = tx.send(Msg::Log(format!("{player}: {err}")));
                     }
                 }
                 None
             }
             Cmd::Play(folder) => {
-                match player::load(&folder) {
+                let player = cfg.player.name();
+                match player::play(cfg.player, &folder) {
                     Ok(said) => {
-                        let _ = tx.send(Msg::OnAir(None));
+                        if cfg.player == player::Choice::Cliamp {
+                            let _ = tx.send(Msg::OnAir(None));
+                        }
                         let _ = tx.send(Msg::Flash(said));
                     }
                     Err(err) => {
-                        let _ = tx.send(Msg::Flash(format!("cliamp: {err}")));
-                        let _ = tx.send(Msg::Log(format!("cliamp: {err}")));
+                        let _ = tx.send(Msg::Flash(format!("{player}: {err}")));
+                        let _ = tx.send(Msg::Log(format!("{player}: {err}")));
                     }
                 }
                 None
@@ -3763,7 +3824,7 @@ enum IndexUse {
 fn index_use(cmd: &Cmd) -> IndexUse {
     match cmd {
         // Thumbnails read covers and change no tags, so the index they would drop is still right.
-        Cmd::Artists | Cmd::Star(_) | Cmd::Discography(_) | Cmd::Top(_) | Cmd::Related(_) | Cmd::Thumbs(_) => IndexUse::Keep,
+        Cmd::Artists | Cmd::Star(_) | Cmd::Discography(_) | Cmd::Pictures(_) | Cmd::Top(_) | Cmd::Related(_) | Cmd::Thumbs(_) => IndexUse::Keep,
         Cmd::GetAlbum { .. } | Cmd::GetTop { .. } => IndexUse::DropAfter,
         _ => IndexUse::Drop,
     }
@@ -5294,6 +5355,18 @@ fn label(title: &str, artist: &str) -> String {
 
 #[cfg(test)]
 pub mod tests {
+
+    // A playlist's first track is one of many artists, so only an album takes its row's name from the tags.
+    #[test]
+    fn an_album_row_is_titled_from_its_tags_and_a_playlist_row_by_its_name() {
+        use crate::manifest::Kind;
+        let tags = || Some(crate::tag::Heading { artist: "Can feat. Damo Suzuki".into(), album: "Tago Mago".into(), year: Some(1971) });
+        assert_eq!(super::heading("Can - Tago Mago [album]", Some(Kind::Album), tags()), ("Tago Mago".into(), Some("Can".into()), Some(1971)));
+        assert_eq!(super::heading("Krautrock [playlist]", Some(Kind::Playlist), tags()), ("Krautrock".into(), None, None));
+        assert_eq!(super::heading("Mixtape", None, tags()), ("Mixtape".into(), None, None));
+        let untagged = Some(crate::tag::Heading::default());
+        assert_eq!(super::heading("Tago Mago [album]", Some(Kind::Album), untagged), ("Tago Mago".into(), None, None));
+    }
 
     #[test]
     fn accepts_the_shapes_a_youtube_link_actually_comes_in() {
@@ -9162,6 +9235,7 @@ pub mod tests {
             dir: PathBuf::new(),
             theme: crate::theme::Palette::default(),
             icons: crate::icons::Icons::Text,
+            player: crate::player::Choice::Cliamp,
             theme_name: crate::config::DEFAULT_THEME.to_string(),
             themes: crate::theme::Themes::default(),
             theme_warnings: Vec::new(),

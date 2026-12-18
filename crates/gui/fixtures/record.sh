@@ -31,7 +31,9 @@ key() {
   echo "window.dispatchEvent(new KeyboardEvent('keydown',{key:'$1',bubbles:true}))" >>"$drive"
   sleep "${2:-2}"
 }
-sleep 8
+# Until the wall has its folders: a key pressed before then lands on the first screen's URL field.
+until grep -q '"view":"Library","wall":\[[^]]' "$out/app.log" 2>/dev/null; do sleep 0.5; done
+sleep 1
 key b 4        # artists
 key Enter 10   # the first artist's page, which asks Deezer
 key Tab 6      # top tracks

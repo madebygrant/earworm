@@ -54,6 +54,8 @@ export interface State {
   custom: { name: string; rows: PlaylistRow[]; focus: string | null };
   artists: { rows: ArtistRow[]; loaded: boolean; focus: string | null };
   page: Page;
+  /** Artists' pictures by the name they were asked for, as `Picture` answers them. */
+  pictures: Record<string, string>;
   newReleases: [string, number, string][];
   // Artists whose page was read this session, by core's `artists::key`, which a late check must not mark again.
   pagesRead: string[];
@@ -108,7 +110,7 @@ export function initial(statuses: Word[] = []): State {
     waiting: [],
     playlist: "",
     folder: null,
-    playback: { player: "Missing", folder: null, track: null, playing: false },
+    playback: { player: "Missing", folder: null, track: null, playing: false, playable: false },
     onAir: null,
     tracks: [],
     logs: [],
@@ -117,6 +119,7 @@ export function initial(statuses: Word[] = []): State {
     custom: { name: "", rows: [], focus: null },
     artists: { rows: [], loaded: false, focus: null },
     page: { name: "", found: null, rows: [], error: null, loaded: false, top: null, related: null },
+    pictures: {},
     newReleases: [],
     pagesRead: [],
     cursor: null,
@@ -269,6 +272,7 @@ const handlers: Handlers = {
       effects: [{ MarkNew: { name, rows: rows.Ok, fresh: s.newReleases, read: s.pagesRead } }],
     };
   },
+  Picture: (s, { name, url }) => ({ ...s, pictures: { ...s.pictures, [name]: url } }),
   PickHeld: (s, held) => ({ ...s, pickHeld: held }),
   Top: (s, { name, rows }) => (s.page.name === name ? { ...s, page: { ...s.page, top: rows } } : s),
   Related: (s, { name, rows }) => (s.page.name === name ? { ...s, page: { ...s.page, related: rows } } : s),

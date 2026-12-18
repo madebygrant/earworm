@@ -867,6 +867,8 @@ impl App {
             }
             Msg::PickTracks(name) => self.open_picker(name),
             Msg::FoundUnmark => self.found_marks.clear(),
+            // The terminal draws no pictures.
+            Msg::Picture { .. } => {}
             Msg::Discography { name, found, rows } => {
                 if self.page.name == name {
                     self.page.found = found;
@@ -1184,8 +1186,25 @@ impl App {
 
     /// Whether `p` is worth offering: cliamp has to be up to be handed a
     /// playlist, and a key that only ever errors is worse than no key.
+    // The worker's answer for whichever player is chosen, from the poll: nothing is probed on the UI thread.
     pub fn can_play(&self) -> bool {
+        self.playback.playable
+    }
+
+    /// Whether `space` has a cliamp to pause, which the system's player never is.
+    pub fn can_toggle(&self) -> bool {
         self.playback.player.ready()
+    }
+
+    /// The `player` setting, from the rows the worker sends, so a change on the settings screen counts at once.
+    pub fn player_choice(&self) -> earworm_core::player::Choice {
+        self.setting_rows
+            .iter()
+            .find_map(|r| match r.value {
+                crate::config::Value::Player(choice) => Some(choice),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     pub fn can_command(&self) -> bool {
@@ -1301,6 +1320,7 @@ impl App {
             Value::Switch(on) => self.send(Cmd::Switch(row.key, !on)),
             Value::Format(_) => self.send(Cmd::Format),
             Value::Icons(icons) => self.send(Cmd::Icons(icons.next())),
+            Value::Player(choice) => self.send(Cmd::Player(choice.next())),
             Value::Theme | Value::Fixed(_) => {}
         }
     }
@@ -2971,6 +2991,7 @@ mod tests {
         let mut app = library_app(vec![Shelf { kind: Some(Kind::Custom), tracks: 2, ..stocked("Mix", &["a.opus"]) }]);
         assert!(!app.can_play_shelf(), "offered with cliamp not running");
         app.playback.player = Player::Running;
+        app.playback.playable = true;
         assert!(app.can_play_shelf());
         app.library[0].tracks = 0;
         assert!(!app.can_play_shelf(), "offered for a list with nothing on disk");

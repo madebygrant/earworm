@@ -1212,7 +1212,7 @@ fn handle_library_key(app: &mut App, code: KeyCode, mods: KeyModifiers) {
         },
         /* Free here, unlike on the track list where it marks a row, and this
            is the screen that already says what cliamp is doing. */
-        KeyCode::Char(' ') if app.can_browse() && app.can_play() => app.send(Cmd::Toggle),
+        KeyCode::Char(' ') if app.can_browse() && app.can_toggle() => app.send(Cmd::Toggle),
         KeyCode::Char('p') if app.can_browse() && app.can_play_shelf() => match app.custom_row() {
             Some(name) => app.send(Cmd::PlayPlaylist(name)),
             None => {
@@ -1843,6 +1843,7 @@ mod tests {
         let (mut app, cmds) = custom_library();
         for (key, want) in [('e', "rename"), ('D', "delete"), ('p', "play")] {
             app.playback.player = crate::protocol::Player::Running;
+            app.playback.playable = true;
             handle_key(&mut app, KeyCode::Char(key), KeyModifiers::NONE);
             let sent = cmds.try_recv().unwrap_or_else(|_| panic!("{key} sent nothing"));
             let name = match (&sent, want) {
@@ -2781,7 +2782,7 @@ mod tests {
     }
 
     fn album(title: &str, kind: &str, have: usize, of: Option<usize>) -> crate::protocol::AlbumRow {
-        crate::protocol::AlbumRow { id: 1, title: title.into(), year: Some(1971), kind: kind.into(), have, of, new: false }
+        crate::protocol::AlbumRow { id: 1, title: title.into(), year: Some(1971), kind: kind.into(), have, of, new: false, cover: String::new() }
     }
 
     #[test]
@@ -2938,7 +2939,7 @@ mod tests {
         handle_key(&mut app, KeyCode::Tab, KeyModifiers::NONE);
         app.apply(crate::protocol::Msg::Idle);
         handle_key(&mut app, KeyCode::Tab, KeyModifiers::NONE);
-        let related = vec![crate::protocol::RelatedRow { name: "Neu!".into(), fans: 1, tracks: 0 }];
+        let related = vec![crate::protocol::RelatedRow { name: "Neu!".into(), fans: 1, tracks: 0, picture: String::new() }];
         app.apply(crate::protocol::Msg::Related { name: "Can".into(), rows: Ok(related) });
         app.apply(crate::protocol::Msg::Idle);
         let _ = cmds.try_iter().count();
@@ -2991,9 +2992,9 @@ mod tests {
 
     fn with_settings(app: &mut App) {
         let rows = vec![
-            crate::config::Row { key: "cover".into(), value: crate::config::Value::Switch(true), source: crate::config::Source::Default, what: String::new(), when: crate::config::When::NextRun },
-            crate::config::Row { key: "pick".into(), value: crate::config::Value::Switch(false), source: crate::config::Source::Flag, what: String::new(), when: crate::config::When::NextRun },
-            crate::config::Row { key: "dir".into(), value: crate::config::Value::Fixed("/music".into()), source: crate::config::Source::File, what: String::new(), when: crate::config::When::NextStart },
+            crate::config::Row { key: "cover".into(), value: crate::config::Value::Switch(true), source: crate::config::Source::Default, what: String::new(), when: crate::config::When::NextRun, label: String::new(), group: crate::config::Group::App, desktop: true },
+            crate::config::Row { key: "pick".into(), value: crate::config::Value::Switch(false), source: crate::config::Source::Flag, what: String::new(), when: crate::config::When::NextRun, label: String::new(), group: crate::config::Group::App, desktop: true },
+            crate::config::Row { key: "dir".into(), value: crate::config::Value::Fixed("/music".into()), source: crate::config::Source::File, what: String::new(), when: crate::config::When::NextStart, label: String::new(), group: crate::config::Group::App, desktop: true },
         ];
         app.apply(crate::protocol::Msg::Settings { text: String::new(), format: "m4a".into(), rows, brief: Vec::new() });
     }
@@ -3069,8 +3070,8 @@ mod tests {
         use crate::config::{Row, Source, Value, When};
         let (mut app, cmds) = on_artists(vec![], vec![]);
         let rows = |icons, bell| vec![
-            Row { key: "icons".into(), value: Value::Icons(icons), source: Source::Default, what: String::new(), when: When::Now },
-            Row { key: "notify".into(), value: Value::Switch(bell), source: Source::Default, what: String::new(), when: When::Now },
+            Row { key: "icons".into(), value: Value::Icons(icons), source: Source::Default, what: String::new(), when: When::Now, label: String::new(), group: crate::config::Group::App, desktop: true },
+            Row { key: "notify".into(), value: Value::Switch(bell), source: Source::Default, what: String::new(), when: When::Now, label: String::new(), group: crate::config::Group::App, desktop: true },
         ];
         app.apply(crate::protocol::Msg::Settings { text: String::new(), format: "m4a".into(), rows: rows(crate::icons::Icons::Text, true), brief: Vec::new() });
         assert!(app.notify());
@@ -3083,6 +3084,27 @@ mod tests {
         app.apply(crate::protocol::Msg::Settings { text: String::new(), format: "m4a".into(), rows: rows(crate::icons::Icons::Symbols, false), brief: Vec::new() });
         assert_eq!(app.icons, crate::icons::Icons::Symbols);
         assert!(!app.notify());
+    }
+
+    // `p` follows the worker's answer for the chosen player; `space` is cliamp's alone, so the system's player
+    // leaves it out.
+    #[test]
+    fn p_follows_the_chosen_player_and_space_only_cliamp() {
+        use crate::config::{Row, Source, Value, When};
+        use crate::protocol::{Msg, Playback, Player};
+        use earworm_core::player::Choice;
+        let (mut app, cmds) = on_artists(vec![], vec![]);
+        app.apply(Msg::Player(Playback { player: Player::Stopped, playable: true, ..Playback::default() }));
+        assert!(app.can_play() && !app.can_toggle());
+        app.apply(Msg::Player(Playback { player: Player::Running, playable: true, ..Playback::default() }));
+        assert!(app.can_play() && app.can_toggle());
+        let rows = vec![Row { key: "player".into(), value: Value::Player(Choice::System), source: Source::Default, what: String::new(), when: When::Now, label: String::new(), group: crate::config::Group::App, desktop: true }];
+        app.apply(Msg::Settings { text: String::new(), format: "m4a".into(), rows, brief: Vec::new() });
+        assert_eq!(app.player_choice(), Choice::System);
+        handle_key(&mut app, KeyCode::Char(','), KeyModifiers::NONE);
+        let _ = cmds.try_iter().count();
+        handle_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(matches!(cmds.try_recv(), Ok(Cmd::Player(Choice::Cliamp))));
     }
 
     // Dropped while the last list was still coming, Tab read as a dead key.

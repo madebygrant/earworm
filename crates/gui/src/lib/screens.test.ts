@@ -9,11 +9,12 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (name === "send") sent.push(args.cmd);
     if (name === "cheat") return cheat;
     if (name === "earned") return [];
+    if (name === "next_player") return "system";
     return name === "send" ? true : null;
   },
 }));
 
-const release = (id: number, have: number, of: number | null) => ({ id, title: `R${id}`, year: 2000, kind: "album", have, of, new: false });
+const release = (id: number, have: number, of: number | null) => ({ id, title: `R${id}`, year: 2000, kind: "album", have, of, new: false, cover: "" });
 
 describe("the artist page", () => {
   beforeEach(() => {
@@ -80,5 +81,23 @@ describe("a found code", () => {
     sc.celebrate(await tryCode("again"));
     expect(sc.screens.secret).toBeNull();
     expect(app.model.flash).toBe("already found  ·  YouTube Music links");
+  });
+});
+
+// Enter on the player row asks core for the next player and sends it, as the icons row does.
+describe("the settings screen", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    sent.length = 0;
+  });
+
+  it("switches the player with Enter", async () => {
+    const { app } = await import("./store.svelte");
+    const sc = await import("./screens.svelte");
+    const row = { key: "player", value: { Player: "cliamp" }, source: "Default", what: "", when: "Now", label: "Player", group: "App", desktop: true } as const;
+    app.model = { ...app.model, view: "Settings", done: { Ok: "finished" }, settings: { ...app.model.settings, rows: [row] } };
+    sc.screens.settingsAt = 0;
+    await sc.changeSetting(async () => {});
+    expect(sent).toContainEqual({ Player: "system" });
   });
 });

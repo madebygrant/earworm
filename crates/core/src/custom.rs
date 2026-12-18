@@ -329,12 +329,12 @@ pub fn delete(dir: &Path, tx: &Sender<Msg>, asker: &Asker, name: &str) -> Result
 }
 
 /// The message and the folders the list's files sit in, which is how a playing track is tied back to the list.
-pub fn play(dir: &Path, name: &str) -> Result<(String, Vec<std::path::PathBuf>)> {
+pub fn play(dir: &Path, name: &str, player: crate::player::Choice) -> Result<(String, Vec<std::path::PathBuf>)> {
     let list = refreshed(dir, load(dir, name)?);
     let others = Others::everything(dir);
     let files = worker::resolve_entries(&others, dir, &list.entries);
     let m3u8 = playlists::write_m3u8(dir, &list, &files)?;
-    let said = crate::player::load_list(&m3u8, &playlists::key(dir, name))?;
+    let said = crate::player::play_list(player, &m3u8, &playlists::key(dir, name))?;
     let mut folders: Vec<std::path::PathBuf> = files.iter().flatten().filter_map(|f| f.parent().map(Path::to_path_buf)).collect();
     folders.sort();
     folders.dedup();

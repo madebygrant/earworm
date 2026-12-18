@@ -525,7 +525,7 @@ export function leaveSettings() {
 export async function changeSetting(walkTheme: () => Promise<void>) {
   const row = m().settings.rows[screens.settingsAt];
   if (!row) return;
-  const value = row.value as "Theme" | { Switch: boolean } | { Format: string } | { Icons: string } | { Fixed: string };
+  const value = row.value as "Theme" | { Switch: boolean } | { Format: string } | { Icons: string } | { Player: "cliamp" | "system" } | { Fixed: string };
   if (value === "Theme") return walkTheme();
   if (typeof value === "object" && "Fixed" in value) {
     const from = row.source === "Flag" ? (row.key === "extra" ? "the arguments after -- on the command line" : `--${row.key.replace(/_/g, "-")} on the command line`)
@@ -538,6 +538,7 @@ export async function changeSetting(walkTheme: () => Promise<void>) {
   if ("Switch" in value) void send({ Switch: [row.key, !value.Switch] });
   else if ("Format" in value) void send("Format");
   else if ("Icons" in value) void send({ Icons: await invoke<string>("next_icons", { icons: value.Icons }) });
+  else if ("Player" in value) void send({ Player: await invoke<"cliamp" | "system">("next_player", { player: value.Player }) });
 }
 
 // ---- achievements

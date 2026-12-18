@@ -17,6 +17,8 @@ export type Cmd =
   | "Format"
   | { Switch: [string, boolean] }
   | { Icons: string }
+  | { Player: "cliamp" | "system" }
+  | { Pictures: string[] }
   | "Undo"
   | { Rename: string }
   | "Purge"

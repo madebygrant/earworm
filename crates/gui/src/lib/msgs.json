@@ -120,6 +120,14 @@
       "Discography": "Can"
     },
     {
+      "Pictures": [
+        "Can"
+      ]
+    },
+    {
+      "Player": "system"
+    },
+    {
       "GetAlbum": {
         "artist": "Can",
         "title": "Tago Mago"
@@ -161,6 +169,7 @@
     {
       "Player": {
         "folder": "/music/Focus",
+        "playable": true,
         "player": "Running",
         "playing": true,
         "track": null
@@ -249,6 +258,7 @@
       "Library": {
         "shelves": [
           {
+            "artist": "Cluster",
             "files": [
               [
                 "a.opus",
@@ -261,8 +271,10 @@
             "path": "/music/Krautrock/01 - Neu! - Hallogallo.opus",
             "playlist": null,
             "synced": null,
+            "title": "Zuckerzeit",
             "tracks": 0,
-            "url": "u"
+            "url": "u",
+            "year": 1974
           }
         ],
         "show": true
@@ -323,6 +335,7 @@
         "rows": {
           "Ok": [
             {
+              "cover": "https://e/zuckerzeit.jpg",
               "have": 2,
               "id": 7,
               "kind": "album",
@@ -333,6 +346,12 @@
             }
           ]
         }
+      }
+    },
+    {
+      "Picture": {
+        "name": "Cluster",
+        "url": "https://e/cluster.jpg"
       }
     },
     {
@@ -433,7 +452,10 @@
         "format": "opus",
         "rows": [
           {
+            "desktop": true,
+            "group": "Extras",
             "key": "cover",
+            "label": "Cover art",
             "source": "Flag",
             "value": {
               "Icons": "Nerd"

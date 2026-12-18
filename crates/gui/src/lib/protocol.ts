@@ -56,10 +56,17 @@ export interface Shelf {
   files: [string, boolean][];
   playlist: string | null;
   kind: Kind | null;
+  /** An album's name from its tags, otherwise the folder's name without its kind marker. */
+  title: string;
+  /** An album's lead artist; null for a playlist. */
+  artist: string | null;
+  year: number | null;
 }
 
 export interface Playback {
   player: "Missing" | "Stopped" | "Running";
+  /** Whether the chosen player would take a playlist now: core's answer, which `p` and Play are offered on. */
+  playable: boolean;
   folder: string | null;
   track: string | null;
   playing: boolean;
@@ -67,9 +74,9 @@ export interface Playback {
 
 export interface PlaylistRow { id: string; label: string; folder: string; file: string; path: string | null }
 export interface ArtistRow { name: string; tracks: number; albums: number; starred: boolean; folders: string[] }
-export interface AlbumRow { id: number; title: string; year: number | null; kind: string; have: number; of: number | null; new: boolean }
+export interface AlbumRow { id: number; title: string; year: number | null; kind: string; have: number; of: number | null; new: boolean; cover: string }
 export interface TopRow { title: string; album: string; have: boolean }
-export interface RelatedRow { name: string; fans: number; tracks: number }
+export interface RelatedRow { name: string; fans: number; tracks: number; picture: string }
 
 export type Escape = "Skip" | "Quit" | "Keep";
 // What a typed path names, for the system's file dialog.
@@ -94,6 +101,10 @@ export interface SettingRow {
   source: "Default" | "File" | "Flag" | "Env";
   what: string;
   when: "NextRun" | "Now" | "NextStart";
+  label: string;
+  group: "Downloads" | "Identify" | "Extras" | "Appearance" | "App";
+  /** False for what only the terminal draws. */
+  desktop: boolean;
 }
 
 export type Msg =
@@ -118,6 +129,7 @@ export type Msg =
   | "FoundUnmark"
   | { Artists: { rows: ArtistRow[]; focus: string | null } }
   | { Discography: { name: string; found: [string, number] | null; rows: Result<AlbumRow[], string> } }
+  | { Picture: { name: string; url: string } }
   | { PickHeld: number[] }
   | { Top: { name: string; rows: Result<TopRow[], string> } }
   | { Related: { name: string; rows: Result<RelatedRow[], string> } }

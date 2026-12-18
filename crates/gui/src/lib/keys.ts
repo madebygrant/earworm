@@ -239,7 +239,7 @@ function playlistKey(e: KeyboardEvent) {
   if ((k === "J" || k === "K") && row) void send({ MoveEntry: { name, id: row.id, up: k === "K" } });
   else if ((k === "x" || k === "Delete") && row) void send({ RemoveEntry: { name, id: row.id } });
   else if (k === "P") sc.reopenPicker();
-  else if (k === "p" && app.model.playback.player === "Running") void send({ PlayPlaylist: name });
+  else if (k === "p" && app.model.playback.playable) void send({ PlayPlaylist: name });
   else if (k === "Enter" && row) {
     if (!row.path) return say(`${row.file} is not on disk  ·  x takes it off the list`);
     sc.screens.fromFound = null;
@@ -448,7 +448,7 @@ async function trackKey(e: KeyboardEvent) {
   else if (k === "r") void send("Retry");
   else if (k === "S") void send("SyncOne");
   else if (k === "D" && m.tracks.some((x) => x.status === "Gone" && x.departure_proven)) void send("Purge");
-  else if (k === "p" && m.playback.player === "Running" && m.folder) void send({ Play: m.folder });
+  else if (k === "p" && m.playback.playable && m.folder) void send({ Play: m.folder });
   else if (k === "s") void send({ Swap: targets() });
   else if (k === "A") void send({ Artist: targets() });
   else if (k === "P") void send({ AddToPlaylist: [picks(), null] });
@@ -564,7 +564,7 @@ async function libraryKey(e: KeyboardEvent) {
   else if (k === " " && m.playback.player === "Running") void send("Toggle");
   else if (!shelf) return;
   // A list's row carries its file as the path, so it goes by name and never to a folder command.
-  else if (shelf.kind === "Custom") customKey(k, shelf.name, m.playback.player === "Running");
+  else if (shelf.kind === "Custom") customKey(k, shelf.name, m.playback.playable);
   else if (k === "E") void send({ Export: { Folder: shelf.path } });
   else if (k === "Enter") {
     sc.screens.fromFound = null;
@@ -574,5 +574,5 @@ async function libraryKey(e: KeyboardEvent) {
   else if (k === "O") void send({ Reveal: shelf.path });
   else if (k === "e") void send({ Rename: shelf.path });
   else if (k === "D") void send({ Remove: shelf.path });
-  else if (k === "p" && m.playback.player === "Running") void send({ Play: shelf.path });
+  else if (k === "p" && m.playback.playable) void send({ Play: shelf.path });
 }
