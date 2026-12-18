@@ -2266,6 +2266,9 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
         Player::Stopped => {}
         Player::Missing => {}
     }
+    if app.player_choice() == earworm_core::player::Choice::Kurodeck && !app.can_play() {
+        hints.push(("   ♪ Kurodeck off".to_string(), Style::new().fg(p.muted)));
+    }
     // `h` types a letter in the picker, which has its own F1 hint, and in the search box.
     if app.view != View::Pick && !(app.view == View::Found && app.typing_filter) {
         hints.push(("   h keys".to_string(), Style::new().fg(p.muted)));
@@ -2371,6 +2374,7 @@ fn play_words(app: &App) -> (&'static str, &'static str, &'static str) {
         earworm_core::player::Choice::System => {
             ("open this list in your default player", "open this playlist in your default player", "play it in your default player")
         }
+        earworm_core::player::Choice::Kurodeck => ("hand this list to Kurodeck", "hand this playlist to Kurodeck", "play it in Kurodeck"),
     }
 }
 

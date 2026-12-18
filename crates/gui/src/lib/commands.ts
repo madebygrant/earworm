@@ -18,7 +18,7 @@ export type Cmd =
   | { FormatTo: string }
   | { Switch: [string, boolean] }
   | { Icons: string }
-  | { Player: "cliamp" | "system" }
+  | { Player: "cliamp" | "system" | "kurodeck" }
   | { Pictures: string[] }
   | "Undo"
   | { Rename: string }

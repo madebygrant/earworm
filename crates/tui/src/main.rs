@@ -3104,7 +3104,8 @@ mod tests {
         handle_key(&mut app, KeyCode::Char(','), KeyModifiers::NONE);
         let _ = cmds.try_iter().count();
         handle_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-        assert!(matches!(cmds.try_recv(), Ok(Cmd::Player(Choice::Cliamp))));
+        assert!(matches!(cmds.try_recv(), Ok(Cmd::Player(Choice::Kurodeck))));
+        assert_eq!(Choice::Kurodeck.next(), Choice::Cliamp);
     }
 
     // Dropped while the last list was still coming, Tab read as a dead key.

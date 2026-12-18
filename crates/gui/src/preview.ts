@@ -88,7 +88,7 @@ mockIPC(
       case "formats":
         return [["m4a", "m4a"], ["opus", "opus"], ["mp3", "mp3"], ["flac", "flac"], ["vorbis", "ogg"], ["alac", "m4a"]];
       case "players":
-        return [["cliamp", "cliamp"], ["system", "your default player"]];
+        return [["cliamp", "cliamp"], ["system", "your default player"], ["kurodeck", "Kurodeck"]];
       case "release_rows":
         return (a.rows as { kind: string }[]).map((r, i) => (a.allKinds || ["album", "ep"].includes(r.kind) ? i : -1)).filter((i) => i >= 0);
       // Core's cycles and labels, for the library's kind and sort groups.

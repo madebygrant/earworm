@@ -65,3 +65,29 @@
 - **`finish`'s menu rows carry their answers.** The cliamp row is only there
   when cliamp is, so a bare index would mean a different thing depending on
   what is installed.
+
+## Kurodeck
+
+- **Kurodeck gets the `.m3u8`, never the folder,** for the same reason cliamp
+  does. Played as a folder, Kurodeck sorts by path and plays every audio file
+  in it, departed tracks included, and a custom list would have no folder to
+  give. That is why Kurodeck's `music play` takes a playlist file as well as a
+  folder.
+- **The path handed over is absolute.** Kurodeck reads a bare name as a folder
+  under its own music root and only takes a full path from its CLI, so a
+  relative one would play the wrong thing or nothing
+  (`kurodeck_is_handed_the_playlists_full_path`).
+- **Opus and Vorbis are refused before Kurodeck is asked.** It plays neither,
+  and would show "NO AUDIO" on its bar while the CLI reported success, the same
+  trap as Music
+  (`kurodecks_refusal_comes_back_in_its_own_words_and_opus_never_reaches_it`).
+- **`kurodeck status` is the readiness probe, and it is not cached.** It
+  answers without a config and exits 1 when the app is closed, which is the one
+  case `p` has to be withdrawn for. A menu bar app quits as easily as cliamp
+  stops, so caching it would leave `p` offered and failing.
+- **The CLI is looked for inside `Kurodeck.app` when no PATH has it.** A
+  desktop front end starts with launchd's PATH, which `~/bin`, where Kurodeck's
+  `make install` links the CLI, is never on.
+- **The timeout outlasts Kurodeck's own.** Its CLI gives up on a busy app after
+  5s with a reason worth showing; a shorter bound here would replace that
+  reason with "did not answer".

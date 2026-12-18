@@ -27,3 +27,18 @@ earworm talks to a running cliamp over a socket and never launches it, so it
 never takes the terminal. `♪ cliamp off` means installed but stopped, and `p`
 is withdrawn rather than left there to fail. earworm re-checks every few
 seconds while idle, so starting cliamp in another window brings the key back.
+
+## Playing it in Kurodeck
+
+On macOS, `player = "kurodeck"` (or the player row on the `,` screen) hands
+`p` to [Kurodeck](https://github.com/madebygrant/kurodeck)'s music player
+instead. earworm runs `kurodeck music play <the .m3u8>`, so Kurodeck plays the
+playlist in earworm's order with departures left out, and custom playlists work
+the same way. Kurodeck shows the track in its HUD and in Control Center, and
+its own keys and the media keys take it from there.
+
+Kurodeck needs a version with `music play`, and it has to be running:
+`♪ Kurodeck off` means earworm couldn't reach it, and `p` is withdrawn until it
+can. earworm finds the CLI on your PATH (where `make install` links it) or
+inside `Kurodeck.app` in `/Applications` or `~/Applications`. Kurodeck doesn't
+play Opus or Vorbis, so use a format like m4a for folders you'll play there.

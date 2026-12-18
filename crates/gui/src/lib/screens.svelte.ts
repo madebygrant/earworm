@@ -547,7 +547,7 @@ export function settingRows(): SettingRow[] {
   return GROUPS.flatMap(([group]) => rows.filter((r) => r.group === group));
 }
 
-type SettingValue = "Theme" | { Switch: boolean } | { Format: string } | { Icons: string } | { Player: "cliamp" | "system" } | { Fixed: string };
+type SettingValue = "Theme" | { Switch: boolean } | { Format: string } | { Icons: string } | { Player: "cliamp" | "system" | "kurodeck" } | { Fixed: string };
 
 // Enter on a setting. Only through the worker and only while it is idle; a flag or the file holds some.
 export async function changeSetting(walkTheme: () => Promise<void>) {
@@ -570,7 +570,7 @@ export async function setSetting(row: SettingRow, walkTheme: () => Promise<void>
   if ("Switch" in value) void send({ Switch: [row.key, !value.Switch] });
   else if ("Format" in value) void send(to ? { FormatTo: to } : "Format");
   else if ("Icons" in value) void send({ Icons: await invoke<string>("next_icons", { icons: value.Icons }) });
-  else if ("Player" in value) void send({ Player: (to as "cliamp" | "system" | undefined) ?? await invoke<"cliamp" | "system">("next_player", { player: value.Player }) });
+  else if ("Player" in value) void send({ Player: (to as "cliamp" | "system" | "kurodeck" | undefined) ?? await invoke<"cliamp" | "system" | "kurodeck">("next_player", { player: value.Player }) });
 }
 
 // ---- achievements

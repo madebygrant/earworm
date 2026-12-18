@@ -11,10 +11,10 @@
   const rows = $derived(settingRows());
   const groups = $derived(GROUPS.map(([group, title]) => ({ group, title, rows: rows.map((r, i) => [i, r] as const).filter(([, r]) => r.group === group) })).filter((g) => g.rows.length));
   let formats = $state<[string, string][]>([]);
-  let players = $state<["cliamp" | "system", string][]>([]);
+  let players = $state<["cliamp" | "system" | "kurodeck", string][]>([]);
   onMount(async () => {
     formats = (await invoke<[string, string][] | null>("formats")) ?? [];
-    players = (await invoke<["cliamp" | "system", string][] | null>("players")) ?? [];
+    players = (await invoke<["cliamp" | "system" | "kurodeck", string][] | null>("players")) ?? [];
   });
 
   const value = (r: SettingRow) => r.value as Record<string, unknown> | "Theme";
