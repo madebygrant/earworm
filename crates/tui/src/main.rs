@@ -3104,8 +3104,10 @@ mod tests {
         handle_key(&mut app, KeyCode::Char(','), KeyModifiers::NONE);
         let _ = cmds.try_iter().count();
         handle_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-        assert!(matches!(cmds.try_recv(), Ok(Cmd::Player(Choice::Kurodeck))));
-        assert_eq!(Choice::Kurodeck.next(), Choice::Cliamp);
+        // Kurodeck is offered on macOS only, so what follows the system player depends on where this runs.
+        let after = if cfg!(target_os = "macos") { Choice::Kurodeck } else { Choice::Cliamp };
+        assert!(matches!(cmds.try_recv(), Ok(Cmd::Player(c)) if c == after));
+        assert_eq!(after.next(), Choice::Cliamp);
     }
 
     // Dropped while the last list was still coming, Tab read as a dead key.

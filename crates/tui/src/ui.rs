@@ -2266,7 +2266,8 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
         Player::Stopped => {}
         Player::Missing => {}
     }
-    if app.player_choice() == earworm_core::player::Choice::Kurodeck && !app.can_play() {
+    // Not before the first poll, nor while working, when the worker is not polling and the answer is stale.
+    if app.player_choice() == earworm_core::player::Choice::Kurodeck && app.polled && !app.working() && !app.can_play() {
         hints.push(("   ♪ Kurodeck off".to_string(), Style::new().fg(p.muted)));
     }
     // `h` types a letter in the picker, which has its own F1 hint, and in the search box.
@@ -5617,6 +5618,32 @@ mod tests {
             .map(|x| terminal.backend().buffer()[(x, 1)].symbol().to_string())
             .collect();
         assert_eq!(rule, "─".repeat(60));
+    }
+
+    // `p` goes with Kurodeck closed, so the bar says why; but not before the first poll, nor during a run.
+    #[test]
+    fn kurodeck_off_is_said_only_once_polled_and_idle() {
+        use crate::config::{Group, Row, Source, Value, When};
+        use earworm_core::player::Choice;
+        let bar = |polled: bool, busy: bool| {
+            let (tx, _rx) = std::sync::mpsc::channel();
+            let mut app = App::new(tx, "settings".into());
+            app.tracks = spread();
+            app.done = Some(Ok("finished".into()));
+            let rows = vec![Row { key: "player".into(), value: Value::Player(Choice::Kurodeck), source: Source::File, what: String::new(), when: When::Now, label: String::new(), group: Group::App, desktop: true }];
+            app.apply(Msg::Settings { text: String::new(), format: "m4a".into(), rows, brief: Vec::new() });
+            if polled {
+                app.apply(Msg::Player(crate::protocol::Playback::default()));
+            }
+            app.busy = busy;
+            let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+            terminal.draw(|f| super::draw(f, &mut app)).unwrap();
+            let buffer = terminal.backend().buffer().clone();
+            (0..24).flat_map(|y| (0..120).map(move |x| (x, y))).map(|at| buffer[at].symbol().to_string()).collect::<String>()
+        };
+        assert!(!bar(false, false).contains("Kurodeck off"), "said before anything was asked");
+        assert!(bar(true, false).contains("♪ Kurodeck off"), "no reason given for p going");
+        assert!(!bar(true, true).contains("Kurodeck off"), "said while the worker was not polling");
     }
 
     /* `p` errors unless cliamp is up, so it is offered only then, and the

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { hints } from "../lib/bar";
+  import { hints, kurodeckOff } from "../lib/bar";
   import type { Status } from "../lib/protocol";
   import { settledCount } from "../lib/reducer";
   import { screens } from "../lib/screens.svelte";
@@ -20,6 +20,7 @@
   });
   const missing = $derived(m.library.reduce((n, s) => n + (s.kind === "Custom" ? 0 : s.missing), 0));
   const keys = $derived(hints(m));
+  const off = $derived(kurodeckOff(m));
   const active = $derived(tracks.find((t) => word(t.status)?.in_hand) ?? null);
   // A retry or search after the run moves the cursor too while following, so it is said then as well.
   const following = $derived(m.follow && working() && m.view === "Tracks");
@@ -32,6 +33,7 @@
     <span class="hints">
       {#if following && progress === null}<span>⟳ following</span>{/if}
       {#each keys as [key, what] (key)}<span class:hot={what === "! log"}><kbd>{key}</kbd>{what}</span>{/each}
+      {#if off}<span class="muted">♪ Kurodeck off</span>{/if}
     </span>
     {#if progress !== null}<span class="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}><i style:width="{progress * 100}%"></i></span>{/if}
     <span class="tally">

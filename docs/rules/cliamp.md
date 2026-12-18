@@ -81,10 +81,23 @@
   and would show "NO AUDIO" on its bar while the CLI reported success, the same
   trap as Music
   (`kurodecks_refusal_comes_back_in_its_own_words_and_opus_never_reaches_it`).
-- **`kurodeck status` is the readiness probe, and it is not cached.** It
-  answers without a config and exits 1 when the app is closed, which is the one
-  case `p` has to be withdrawn for. A menu bar app quits as easily as cliamp
-  stops, so caching it would leave `p` offered and failing.
+- **`kurodeck ping` is the readiness probe, never `status`, and it is not
+  cached.** `status` asks Accessibility about every window Kurodeck tracks, on
+  its main thread, and the probe runs every poll. `ping` touches nothing and
+  exits 1 when the app is closed, which is the one case `p` has to be withdrawn
+  for (`kurodeck_is_up_when_ping_succeeds`). A menu bar app quits as easily as
+  cliamp stops, so caching it would leave `p` offered and failing.
+- **A playlist with nothing on disk is refused here.** Kurodeck answers the CLI
+  before it reads the list, so an empty one would come back as playing while
+  its bar said NO AUDIO. The count it reports is the tracks earworm found.
+- **`♪ Kurodeck off` waits for the first poll and hides while working.** Before
+  the first `Msg::Player`, `playback` is the default, which says nothing plays;
+  during a run or a command the worker does not poll, so the answer is stale.
+  `polled` on both front ends is what tells the first case apart
+  (`kurodeck_off_is_said_only_once_polled_and_idle`, and the bar's test in
+  `bar.test.ts`).
+- **Kurodeck is in `Choice::ALL` on macOS only.** It is a macOS app, so
+  elsewhere the settings would offer a player that can never be ready.
 - **The CLI is looked for inside `Kurodeck.app` when no PATH has it.** A
   desktop front end starts with launchd's PATH, which `~/bin`, where Kurodeck's
   `make install` links the CLI, is never on.

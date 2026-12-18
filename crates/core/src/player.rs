@@ -41,7 +41,11 @@ pub enum Choice {
 }
 
 impl Choice {
-    pub const ALL: [Choice; 3] = [Choice::Cliamp, Choice::System, Choice::Kurodeck];
+    /// Kurodeck is a macOS app, so elsewhere it is neither offered nor read from a config.
+    #[cfg(target_os = "macos")]
+    pub const ALL: &[Choice] = &[Choice::Cliamp, Choice::System, Choice::Kurodeck];
+    #[cfg(not(target_os = "macos"))]
+    pub const ALL: &[Choice] = &[Choice::Cliamp, Choice::System];
 
     /// As the config file spells it.
     pub fn name(self) -> &'static str {
@@ -53,7 +57,7 @@ impl Choice {
     }
 
     pub fn parse(name: &str) -> Option<Choice> {
-        Choice::ALL.into_iter().find(|c| c.name() == name)
+        Choice::ALL.iter().copied().find(|c| c.name() == name)
     }
 
     /// As a front end says it, in "play it in …".
@@ -118,29 +122,53 @@ pub fn play_list(choice: Choice, m3u8: &Path, key: &Path) -> Result<String> {
 
 // Where `make install` links the CLI is not on a GUI app's PATH, so the app's own binary is the fallback.
 fn kurodeck_bin() -> String {
-    let found = crate::tools::bin("kurodeck");
+    let home = std::env::var_os("HOME").map(|h| Path::new(&h).join("Applications"));
+    kurodeck_in(crate::tools::bin("kurodeck"), &[Some(PathBuf::from("/Applications")), home].into_iter().flatten().collect::<Vec<_>>())
+}
+
+/// `found` when `tools::bin` found it, else the first `Kurodeck.app` in `apps` that has its binary.
+fn kurodeck_in(found: String, apps: &[PathBuf]) -> String {
     if found.contains('/') {
         return found;
     }
-    let inside = "Kurodeck.app/Contents/MacOS/Kurodeck";
-    let home = std::env::var_os("HOME").map(|h| Path::new(&h).join("Applications").join(inside));
-    [Some(Path::new("/Applications").join(inside)), home]
-        .into_iter()
-        .flatten()
+    apps.iter()
+        .map(|dir| dir.join("Kurodeck.app/Contents/MacOS/Kurodeck"))
         .find(|p| p.is_file())
         .map_or(found, |p| p.display().to_string())
 }
 
 /// Whether Kurodeck is up to take a playlist. Not cached, like `running`: it is a menu bar app that quits.
-// `status` answers without a config and exits 1 with "Kurodeck isn't running" when the app is closed.
 fn kurodeck_running() -> bool {
-    cfg!(target_os = "macos") && call(&kurodeck_bin(), IPC, &["status"]).is_some_and(|(ok, _)| ok)
+    cfg!(target_os = "macos") && kurodeck_answers(&kurodeck_bin())
+}
+
+// `ping` rather than `status`, which asks Accessibility about every window Kurodeck tracks and runs every poll.
+// It exits 1 with "Kurodeck isn't running" when the app is closed.
+fn kurodeck_answers(bin: &str) -> bool {
+    call(bin, IPC, &["ping"]).is_some_and(|(ok, _)| ok)
+}
+
+/// The tracks a playlist names that are on disk, relative entries read from the playlist's folder.
+fn on_disk(playlist: &Path, text: &str) -> Vec<PathBuf> {
+    let base = playlist.parent().unwrap_or(Path::new(""));
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| base.join(l))
+        .filter(|p| p.is_file())
+        .collect()
 }
 
 // The `.m3u8` and not the folder, as for cliamp: it holds the order and leaves departures out.
 fn hand_to_kurodeck(bin: &str, playlist: &Path) -> Result<String> {
-    if let Some(ext) = unplayable_on_mac(&std::fs::read_to_string(playlist).unwrap_or_default()) {
+    let text = std::fs::read_to_string(playlist).unwrap_or_default();
+    if let Some(ext) = unplayable_on_mac(&text) {
         bail!("Kurodeck cannot play .{ext} files  ·  choose cliamp in the settings, or a format like m4a");
+    }
+    // Kurodeck answers before it reads the list, so an empty one would be reported as playing.
+    let tracks = on_disk(playlist, &text).len();
+    if tracks == 0 {
+        bail!("none of this playlist's tracks are on disk  ·  sync it again");
     }
     // A full path, which Kurodeck takes from the CLI wherever it is; a bare name would be read under its root.
     let full = playlist.canonicalize().unwrap_or_else(|_| playlist.to_path_buf());
@@ -150,9 +178,9 @@ fn hand_to_kurodeck(bin: &str, playlist: &Path) -> Result<String> {
     let name = full.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     match call(bin, KURODECK, &["music", "play", file]) {
         None => bail!("Kurodeck did not answer  ·  check it is still running"),
-        // Its own reason, minus the `kurodeck: ` it puts in front for a terminal.
+        // The worker puts the player's name in front of every error, so the CLI's own `kurodeck: ` would repeat it.
         Some((false, why)) => bail!("{}", why.trim_start_matches("kurodeck: ")),
-        Some((true, _)) => Ok(format!("playing \"{name}\" in Kurodeck")),
+        Some((true, _)) => Ok(format!("playing \"{name}\" in Kurodeck  ·  {tracks} {}", if tracks == 1 { "track" } else { "tracks" })),
     }
 }
 
@@ -598,10 +626,11 @@ mod tests {
         let dir = bin.parent().unwrap().to_path_buf();
         let at = folder(&dir);
         std::fs::write(at.join("Focus.m3u8"), "#EXTM3U\n01 - A.m4a\n").unwrap();
+        std::fs::write(at.join("01 - A.m4a"), b"").unwrap();
         let said = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap();
         let full = at.join("Focus.m3u8").canonicalize().unwrap();
         assert_eq!(calls(&log), vec![format!("music|play|{}|", full.display())]);
-        assert_eq!(said, "playing \"Focus\" in Kurodeck");
+        assert_eq!(said, "playing \"Focus\" in Kurodeck  ·  1 track");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -615,8 +644,42 @@ mod tests {
         assert!(calls(&log).is_empty(), "an opus playlist was handed over anyway");
 
         std::fs::write(at.join("Focus.m3u8"), "#EXTM3U\n01 - A.m4a\n").unwrap();
+        let gone = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap_err().to_string();
+        assert!(gone.contains("none of this playlist's tracks are on disk"), "{gone}");
+        assert!(calls(&log).is_empty(), "a playlist with nothing on disk was handed over");
+
+        std::fs::write(at.join("01 - A.m4a"), b"").unwrap();
         let err = hand_to_kurodeck(&bin.to_string_lossy(), &at.join("Focus.m3u8")).unwrap_err().to_string();
         assert_eq!(err, "Kurodeck isn't running");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kurodeck_is_up_when_ping_succeeds() {
+        let (up, log) = stub("kurodeck-up", "exit 0");
+        assert!(kurodeck_answers(&up.to_string_lossy()));
+        assert_eq!(calls(&log), vec!["ping|".to_string()]);
+        let (down, _) = stub("kurodeck-down", "echo \"kurodeck: Kurodeck isn't running\" >&2; exit 1");
+        assert!(!kurodeck_answers(&down.to_string_lossy()));
+        for bin in [up, down] {
+            let _ = std::fs::remove_dir_all(bin.parent().unwrap());
+        }
+    }
+
+    // A desktop front end starts without `~/bin` on its PATH, so the app's own binary is what it finds.
+    #[test]
+    fn kurodeck_falls_back_to_the_binary_inside_the_app() {
+        let dir = std::env::temp_dir().join(format!("earworm-kurodeck-apps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (empty, apps) = (dir.join("empty"), dir.join("apps"));
+        let inside = apps.join("Kurodeck.app/Contents/MacOS");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(inside.join("Kurodeck"), b"").unwrap();
+
+        assert_eq!(kurodeck_in("/opt/bin/kurodeck".into(), &[apps.clone()]), "/opt/bin/kurodeck", "a found CLI was passed over");
+        assert_eq!(kurodeck_in("kurodeck".into(), &[empty.clone(), apps]), inside.join("Kurodeck").display().to_string());
+        assert_eq!(kurodeck_in("kurodeck".into(), &[empty]), "kurodeck");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

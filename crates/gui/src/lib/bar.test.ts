@@ -18,4 +18,20 @@ describe("the bar", () => {
       expect.soft(keys.filter((k) => !listed.has(k)), view).toEqual([]);
     }
   });
+
+  it("says Kurodeck is off only once polled and while nothing is working", async () => {
+    const { kurodeckOff } = await import("./bar");
+    const { initial } = await import("./reducer");
+    const { app } = await import("./store.svelte");
+    const base = initial();
+    const row = { key: "player", value: { Player: "kurodeck" } } as never;
+    const at = (polled: boolean, busy: boolean, player = row) => {
+      app.model = { ...base, polled, busy, settings: { ...base.settings, rows: [player] } };
+      return kurodeckOff(app.model);
+    };
+    expect(at(false, false)).toBe(false);
+    expect(at(true, false)).toBe(true);
+    expect(at(true, true)).toBe(false);
+    expect(at(true, false, { key: "player", value: { Player: "cliamp" } } as never)).toBe(false);
+  });
 });
