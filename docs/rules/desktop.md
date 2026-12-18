@@ -112,9 +112,10 @@
   cursor, except in the playlist picker, where Enter acts on the whole list,
   so it shows the list's order after Enter. Its buttons do what that
   screen's keys do, so a drawer showing anything else would put a button on
-  one thing that acts on another. A right-click selects without replaying
-  the row's click at the pick gate and in the picker, where a click marks a
-  track: details must never change what downloads. `ui.details` is dropped
+  one thing that acts on another. A right-click replays the row's click,
+  which moves the cursor, except at the pick gate, where a click ticks a
+  track, so there it sets the cursor itself: details must never change what
+  downloads. `ui.details` is dropped
   wherever nothing would draw it, and Esc closes the drawer only when no box
   has the focus, or Esc on Settings went to a drawer nobody could see.
   Nothing tests it; checked in the preview.

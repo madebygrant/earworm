@@ -223,10 +223,12 @@
 <!-- A right-click shows what it was on in the drawer; a screen whose click opens instead handles its own. -->
 <main class="app" oncontextmenu={(e) => {
   const on = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
-  // A click there marks a track, so it is not replayed: details must never change what downloads.
-  if (!on || e.defaultPrevented || m.picking !== null || m.view === "Pick") return;
+  if (!on || e.defaultPrevented) return;
   e.preventDefault();
-  on.click();
+  // A click at the pick gate ticks the track, so the cursor is set instead: details must never change what
+  // downloads.
+  if (m.view === "Pick") app.model = { ...app.model, cursor: Number(on.dataset.k) };
+  else on.click();
   ui.details = true;
 }}>
   {#if app.error}

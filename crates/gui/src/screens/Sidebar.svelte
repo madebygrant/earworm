@@ -33,7 +33,8 @@
   $effect(() => {
     void invoke<Attention[] | null>("attention", { library }).then((rows) => (attention = rows ?? []));
   });
-  const problems = $derived(attention.reduce((n, a) => n + a.unconfirmed + a.missing + a.departed, 0));
+  // Albums and playlists that want you, as Home lists them, not the tracks inside them.
+  const problems = $derived(attention.length);
 
   // The last download reopens its folder, as Enter on it in the library does.
   const run = $derived(m.run && (!m.run.done || m.library.some((s) => s.path === m.run!.folder) || m.folder === m.run.folder) ? m.run : null);
