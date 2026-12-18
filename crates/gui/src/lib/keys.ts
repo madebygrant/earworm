@@ -27,7 +27,7 @@ export async function handleKey(e: KeyboardEvent) {
   }
   // The command palette and the details drawer, the two shortcuts the window keeps for itself.
   // Never over a question: a row run from the palette would answer it.
-  const asking = !!app.model.prompt || ui.quitting || screens.clearing || screens.discard || !!screens.toast || consoleHooks.isOpen();
+  const asking = !!app.model.prompt || !!screens.review || ui.quitting || screens.clearing || screens.discard || !!screens.toast || consoleHooks.isOpen();
   if ((e.metaKey || e.ctrlKey) && e.key === "k" && !asking) {
     e.preventDefault();
     return void (screens.help = !screens.help);
@@ -68,6 +68,7 @@ export async function handleKey(e: KeyboardEvent) {
     screens.help = false;
     return;
   }
+  if (screens.review) return reviewKey(e);
   const view = app.model.view;
   if (view === "Settings") return settingsKey(e);
   // Never where it would be a typed comma: a query box or the picker.
@@ -598,4 +599,19 @@ async function libraryKey(e: KeyboardEvent) {
   else if (k === "e") void send({ Rename: shelf.path });
   else if (k === "D") void send({ Remove: shelf.path });
   else if (k === "p" && m.playback.playable) void send({ Play: shelf.path });
+}
+
+// Return uses what earworm found, a digit one of the others, E types it, the arrows walk and Esc stops.
+function reviewKey(e: KeyboardEvent) {
+  const k = e.key;
+  if (k === "q" || (e.ctrlKey && k === "c")) return askQuit();
+  if (k === "Tab" || ((k === "Enter" || k === " ") && e.target instanceof HTMLButtonElement)) return;
+  e.preventDefault();
+  if (k === "Escape") return sc.endReview();
+  if (k === "Enter") return sc.reviewUse();
+  if (k === "e" || k === "E") return sc.reviewType();
+  if (k === "ArrowRight" || k === "s") return sc.reviewStep(1);
+  if (k === "ArrowLeft") return sc.reviewStep(-1);
+  const pick = /^[1-5]$/.test(k) ? sc.reviewOthers()[Number(k) - 1] : undefined;
+  if (pick) sc.reviewUse(pick);
 }

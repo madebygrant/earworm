@@ -612,3 +612,104 @@ main.app { grid-template-columns: minmax(0, 1fr); }
 .look .palette .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 10px; font-size: 13px; }
 .look .palette .none { padding: 10px; color: var(--muted); }
 .look .palette .foot { display: flex; gap: 18px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+/* Home: what needs you and what is new, over the library's wall. */
+.look .home { flex: none; display: flex; flex-direction: column; gap: 22px; margin-bottom: 22px; }
+.look .home h2 { margin: 0 0 10px; font-size: 17px; font-weight: 800; }
+.look .home h2 .muted { font-size: 14px; font-weight: 600; }
+.look .fix { display: flex; gap: 14px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.look .fix .sleeve { position: relative; width: 52px; height: 52px; flex: none; border-radius: 8px; overflow: hidden; }
+.look .fix .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.look .fix .words b, .look .fix .words small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look .fix .words small { font-size: 13px; font-weight: 600; }
+.look .fix button { flex: none; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line); font-weight: 700; }
+.look .fix button:hover:not(:disabled) { border-color: var(--accent); }
+.look .fix button:disabled { opacity: .45; cursor: default; }
+
+/* A tile is a sleeve with its caption under it, so the art stays clean. */
+.look .s.sleeved { aspect-ratio: auto; overflow: visible; display: flex; flex-direction: column; gap: 8px; place-items: initial; background: none; box-shadow: none; color: var(--text); font-size: 13px; font-weight: 400; }
+.look .s.sleeved .sq { position: relative; display: block; aspect-ratio: 1; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px var(--scrim); }
+.look .s.sleeved .sq.empty { background: var(--card); border: 1px dashed var(--line); box-shadow: none; }
+.look .s.sleeved .sq.empty > .art { background: none; }
+.look .s.sleeved .cap { position: static; padding: 0; background: none; font-weight: 700; }
+.look .s.sleeved.cur { outline: none; }
+.look .s.sleeved.cur .sq { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* The album's banners: one problem each, with the button that settles it. */
+.look .look-bar .go { margin-left: auto; padding: 6px 14px; }
+.look .look-bar.bad { border-color: var(--error); }
+.look .look-bar.bad button { margin-left: auto; }
+
+/* The review: one track at a time, over the screen it came from. */
+.look .review { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--far); overflow: auto; }
+.look .review header { display: flex; align-items: center; gap: 18px; padding: 16px 28px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.look .review .title { display: flex; flex-direction: column; gap: 2px; }
+.look .review .title .muted { font-size: 13px; }
+.look .review .fill { flex: 1; }
+.look .review .steps { display: flex; gap: 4px; }
+.look .review .steps i { width: 24px; height: 6px; border-radius: 3px; background: var(--line); }
+.look .review .steps i.done { background: var(--cursor); }
+.look .review .steps i.now { background: var(--accent); }
+.look .review .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.look .review .plain, .look .review .acts .plain { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); font-weight: 600; }
+.look .review .pair { display: flex; flex-wrap: wrap; gap: 28px; padding: 32px 40px; justify-content: center; align-items: flex-start; }
+.look .review section { flex: 1 1 380px; max-width: 540px; display: flex; flex-direction: column; gap: 12px; }
+.look .review h2, .look .review h3 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.look .review h3 { margin-top: 10px; }
+.look .review .arrow { align-self: center; color: var(--muted); font-size: 26px; }
+.look .review .card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.look .review .card.found { border: 2px solid var(--accent); }
+.look .review .was { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.look .review .match { display: flex; gap: 16px; align-items: center; }
+.look .review .cover { position: relative; width: 104px; height: 104px; flex: none; border-radius: 10px; overflow: hidden; background: var(--card-2); }
+.look .review .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.look .review .match .words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.look .review .match .name { font-size: 26px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.look .review .why { margin: 0; font-size: 13px; font-weight: 600; }
+.look .review .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+.look .review .acts .go { flex: 1 1 140px; padding: 12px 20px; font-size: 15px; }
+.look .review .keys { font-size: 12px; }
+.look .review .alts { display: flex; flex-direction: column; border-radius: 14px; background: var(--card); overflow: hidden; }
+.look .review .alts button { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-top: 1px solid var(--line); text-align: left; }
+.look .review .alts button:first-child { border-top: 0; }
+.look .review .alts button:hover:not(:disabled) { background: var(--card-2); }
+.look .review .alts .cover { width: 40px; height: 40px; border-radius: 6px; }
+.look .review .alts .words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.look .review .alts .words b, .look .review .alts .words small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The pick gate says what the link holds before anything downloads; the link question offers a queue. */
+.look .pickhead { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 4px 0 14px; }
+.look .pickhead .kicker { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.look .pickhead h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+.look .pickhead .text { color: var(--text); }
+.look .toolbar .fill { flex: 1; }
+.look .dialog .acts { display: flex; justify-content: flex-end; gap: 10px; }
+.look .dialog .acts .plain { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; }
+
+/* An artist: the discography, with top tracks and who they sound like beside it. */
+.look .sides { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.look .sides .disc { flex: 2 1 480px; min-width: 0; }
+.look .sides aside { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.look .sides aside .head { margin: 0 0 6px; }
+.look .sides aside h2 { margin: 0 0 6px; }
+.look .sides .more { color: var(--accent); font-size: 13px; font-weight: 700; }
+.look .sides section.on > .head h2, .look .sides section.on > h2 { color: var(--accent); }
+.look .sides .rel.unheld .cover img { opacity: .55; }
+.look .rel .chip.good { background: var(--cursor); }
+.look .rel .chip.warn { background: var(--warn); }
+.look .rel .chip.live { background: var(--accent); }
+.look .people.small { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.look .people.small .person { padding: 8px 4px; }
+.look .people.small .person .photo { width: 64px; height: 64px; font-size: 22px; }
+.look .people.small .person b { font-size: 12px; }
+.look ol.top li { grid-template-columns: 2ch minmax(0, 1fr) auto; }
+
+/* Settings in four tabs, the theme as swatches. */
+.look .settings.tabbed { grid-template-columns: minmax(0, 1fr); }
+.look .settings.tabbed .tabs { margin: 6px 0 14px; }
+.look .swatches { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 60%; }
+.look .swatches button { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+.look .swatches button.on { border-color: var(--accent); }
+.look .swatches .chip { position: relative; top: auto; left: auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; font-size: 12px; text-transform: none; }
+.look .swatches .chip i { width: 8px; height: 8px; border-radius: 4px; }
+.look .look-bar.bad button { background: var(--error); }

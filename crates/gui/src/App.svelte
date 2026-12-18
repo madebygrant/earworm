@@ -31,6 +31,7 @@
   import Run from "./screens/Run.svelte";
   import Library from "./screens/Library.svelte";
   import Room from "./screens/Room.svelte";
+  import Review from "./screens/Review.svelte";
   import Queue from "./screens/Queue.svelte";
   import ClearQueue from "./screens/ClearQueue.svelte";
   import sprite from "./icons.svg?raw";
@@ -55,6 +56,20 @@
   // A drawer with nothing to show is closed, or its Esc would swallow the key on a screen that draws none.
   $effect(() => {
     if (!detail && ui.details) ui.details = false;
+  });
+  // A review asked for from the library starts once the folder it opened has settled.
+  // Given up once the Open has finished anywhere but that folder's tracks, so a failed one cannot start a review
+  // later on its own.
+  $effect(() => {
+    const [want, folder, done, n, view, busy] = [screens.reviewFor, m.folder, m.done, tracks.length, m.view, m.busy];
+    if (!want) return;
+    if (view === "Tracks" && folder === want && done !== null && n) untrack(() => ((screens.reviewFor = null), sc.startReview()));
+    else if (!busy && view !== "Tracks") screens.reviewFor = null;
+  });
+  // A review belongs to one folder's rows: another playlist starting, or the rows going, ends it.
+  $effect(() => {
+    const [review, folder, n] = [screens.review, m.folder, tracks.length];
+    if (review && (folder !== review.folder || !n)) untrack(sc.endReview);
   });
   // `N` named a list: the worker carries on and the picker is the page's, so it opens here, once.
   $effect(() => {
@@ -250,6 +265,7 @@
 
 {#if dialog}<Dialog prompt={dialog} />{/if}
 {#if ui.quitting}<Quit />{/if}
+{#if screens.review && !dialog}<Review />{/if}
 {#if screens.help}<Help />{/if}
 {#if screens.discard}<Discard />{/if}
 {#if screens.clearing}<ClearQueue />{/if}

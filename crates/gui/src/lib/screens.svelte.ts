@@ -2,7 +2,7 @@
 // cursors and which screen is up are kept here, as the terminal's `App` keeps them.
 import { invoke } from "@tauri-apps/api/core";
 import type { Cmd, Pick } from "./commands";
-import type { AlbumRow, Found, Hit, PickRow, Prize, RelatedRow, SettingRow, Shelf, TopRow } from "./protocol";
+import type { AlbumRow, Candidate, Found, Hit, PickRow, Prize, RelatedRow, SettingRow, Shelf, TopRow } from "./protocol";
 import { firstScreen, type View } from "./reducer";
 import { app, flash } from "./store.svelte";
 import { say, send, ui } from "./ui.svelte";
@@ -12,6 +12,10 @@ export type Field = { text: string; why: string | null };
 
 export const screens = $state({
   help: false,
+  // The review: the tracks it walks, by index, fixed when it opened so a confirmed one keeps its place.
+  review: null as { folder: string | null; indices: number[]; at: number } | null,
+  // A folder whose review starts once it has opened.
+  reviewFor: null as string | null,
   hits: [] as Hit[],
   foundTotal: 0,
   // The result under the cursor as the folder and file it names, never a row number.
@@ -349,6 +353,21 @@ export function pageSection(to?: Section) {
   }
 }
 
+// The artist page shows top tracks and related artists beside the releases, so both are asked for once the
+// releases are in, each once a page as `pageSection` asks.
+export function askSides() {
+  const page = m().page;
+  if (!page.loaded) return;
+  if (!(page.top && "Ok" in page.top) && !screens.topAsked) {
+    screens.topAsked = true;
+    void invoke("send", { cmd: { Top: page.name } });
+  }
+  if (!(page.related && "Ok" in page.related) && !screens.relatedAsked) {
+    screens.relatedAsked = true;
+    void invoke("send", { cmd: { Related: page.name } });
+  }
+}
+
 export async function releasesRefresh() {
   // Held releases first whatever their kind, then the rest the kind choice shows: the order the page draws them.
   const [held, rest] = await invoke<[number[], number[]]>("release_split", { rows: m().page.rows, allKinds: screens.allKinds });
@@ -472,6 +491,13 @@ export async function clearQueue() {
 /** Queues the links in a paste and says what became of them. `lead` is the URL prompt's own answer. */
 export async function enqueue(text: string, lead: string | null = null) {
   say(await invoke<string>("enqueue", { text, lead }));
+}
+
+// One link, queued only if it is one: false leaves the box and its text where they are, with the reason said.
+export async function enqueueOne(text: string): Promise<boolean> {
+  const { said, problems } = await invoke<{ said: string; problems: (string | null)[] }>("enqueue_fields", { fields: [text] });
+  say(problems[0] ?? said);
+  return problems[0] === null;
 }
 
 export function addField(at = screens.fields.length - 1, text = "") {
@@ -616,3 +642,73 @@ export function endPrizes() {
 }
 
 export { flash };
+
+// ---- the review: one unconfirmed track at a time
+
+// From the library, the folder opens first and the review starts when its tracks are in.
+export function startReview(folder?: string) {
+  const model = m();
+  if (folder && (model.folder !== folder || model.view !== "Tracks" || !model.tracks.length)) {
+    screens.reviewFor = folder;
+    screens.fromFound = null;
+    // The last folder's rows are dropped, so the review can only start on the ones this Open sends.
+    app.model = { ...model, tracks: [], done: null };
+    void send({ Open: [folder, null] });
+    return;
+  }
+  const indices = model.tracks.filter((t) => model.statuses.find((w) => w.status === t.status)?.unconfirmed).map((t) => t.index);
+  if (!indices.length) return say("nothing here is unconfirmed");
+  screens.review = { folder: model.folder, indices, at: 0 };
+  askCandidates();
+}
+
+export function reviewTrack() {
+  const r = screens.review;
+  return r ? m().tracks.find((t) => t.index === r.indices[r.at]) ?? null : null;
+}
+
+// Deezer's other matches, less the one the file already says: the review numbers these, and so do its digits.
+export function reviewOthers(): Candidate[] {
+  const t = reviewTrack();
+  const got = m().candidates;
+  if (!t || got?.index !== t.index || !("Ok" in got.rows)) return [];
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  return got.rows.Ok.filter((c) => !same(c.title, t.title) || !same(c.artist, t.artist) || (c.album ?? "") !== t.album);
+}
+
+function askCandidates() {
+  const t = reviewTrack();
+  // Straight to the worker, like the pictures: a list to look at is no reason to mark the page busy.
+  if (t && m().candidates?.index !== t.index) void invoke("send", { cmd: { Candidates: t.index } });
+}
+
+export function reviewStep(by: number) {
+  const r = screens.review;
+  if (!r) return;
+  const at = r.at + by;
+  if (at < 0) return;
+  if (at >= r.indices.length) return endReview();
+  screens.review = { ...r, at };
+  app.model = { ...app.model, cursor: r.indices[at] };
+  askCandidates();
+}
+
+export function endReview() {
+  screens.review = null;
+}
+
+// Use what earworm found, or one of the others: either way it is written and confirmed, as `T` writes a hit.
+export function reviewUse(candidate?: Candidate) {
+  const t = reviewTrack();
+  if (!t || m().busy) return;
+  const use = candidate ?? { title: t.title, artist: t.artist, album: t.album || null, cover: null, isrc: t.isrc ?? null };
+  void send({ Choose: { index: t.index, candidate: use } });
+  reviewStep(1);
+}
+
+export function reviewType() {
+  const t = reviewTrack();
+  if (!t || m().busy) return;
+  app.model = { ...app.model, cursor: t.index };
+  void send({ Edit: t.index });
+}

@@ -4650,7 +4650,7 @@ fn search(
         )));
         return Ok(());
     };
-    write_match(cfg, tx, tracks, asker, held, pos, m)
+    write_match(cfg, tx, tracks, asker, held, pos, m, false)
 }
 
 /// Deezer's matches for one track, by its current artist and title, or by the video's title when the tags
@@ -4693,6 +4693,11 @@ fn choose(
     if !tracks[pos].path.as_deref().is_some_and(Path::is_file) {
         bail!("track {index} was never downloaded  ·  r retries the failures");
     }
+    // Keeping the guess the reviewer was shown confirms it as it stands, art included: a text search for its
+    // cover could embed another release's sleeve over the one they just looked at.
+    let t = &tracks[pos];
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let own = same(&candidate.title, &t.title) && same(&candidate.artist, &t.artist) && candidate.album.as_deref().unwrap_or("") == t.album;
     let m = lookup::Match {
         title: candidate.title,
         artist: candidate.artist,
@@ -4703,7 +4708,7 @@ fn choose(
         isrc: candidate.isrc,
         source: "your choice",
     };
-    write_match(cfg, tx, tracks, asker, held, pos, m)
+    write_match(cfg, tx, tracks, asker, held, pos, m, own)
 }
 
 /// A match written into one track like a run's: the tags, the art, then the row, the filename and the playlist.
@@ -4715,6 +4720,7 @@ fn write_match(
     held: &mut Option<Undo>,
     pos: usize,
     m: lookup::Match,
+    keep_art: bool,
 ) -> Result<()> {
     let index = tracks[pos].index;
     let path = tracks[pos].path.clone().context("track has no file")?;
@@ -4724,6 +4730,8 @@ fn write_match(
        from touching the folder image either way. */
     let mut cover = CoverState {
         written: true,
+        // `sleeve` hands back a shared sleeve before it fetches, so the file's own art is what goes back in.
+        shared: if keep_art { tag::read_cover(&path) } else { None },
         ..CoverState::default()
     };
     let old = tracks[pos].artist.clone();
@@ -11699,6 +11707,41 @@ mod chapter_tests {
             .arg(at)
             .status()
             .is_ok_and(|s| s.success())
+    }
+
+    // The review's "Use this" sends the track's own tags back. A text search for their cover could land on
+    // another release, so the art the reviewer was looking at has to be what stays in the file.
+    #[test]
+    fn keeping_a_guess_keeps_the_cover_it_had() {
+        let dir = folder("keepart");
+        let file = dir.join("01 - Intro.opus");
+        let jpg = dir.join("thumb.jpg");
+        let made = tone(&file, 1)
+            && std::process::Command::new("ffmpeg")
+                .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:duration=1:rate=1", "-frames:v", "1", "-y"])
+                .arg(&jpg)
+                .status()
+                .is_ok_and(|s| s.success());
+        if !made {
+            eprintln!("skipped: ffmpeg could not make a fixture");
+            std::fs::remove_dir_all(&dir).unwrap();
+            return;
+        }
+        let art = std::fs::read(&jpg).unwrap();
+        tag::set_cover(&file, &art).unwrap();
+        tag::set_fields(&file, &tag::Fields { artist: "Foo".into(), title: "Intro".into(), ..Default::default() }).unwrap();
+        let mut track = Track::new(1, "v".into(), "Intro".into(), file.clone());
+        (track.artist, track.title, track.status) = ("Foo".into(), "Intro".into(), Status::NoMatch);
+        let mut tracks = vec![track];
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let asker = Asker { tx: tx.clone(), enabled: false };
+        let own = crate::protocol::Candidate { title: "Intro".into(), artist: "Foo".into(), album: None, cover: None, isrc: None };
+        let mut cfg = super::tests::config(false);
+        cfg.cover = true;
+        choose(&cfg, &tx, &mut tracks, &asker, &mut None, 1, own).unwrap();
+        assert_eq!(tag::read_cover(&file).as_deref(), Some(art.as_slice()));
+        assert_eq!(tracks[0].status, Status::Ok);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /* The video is already here, so no yt-dlp runs and the test reaches the

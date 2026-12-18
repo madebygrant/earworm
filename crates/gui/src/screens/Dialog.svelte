@@ -2,7 +2,7 @@
   import type { Prompt } from "../lib/protocol";
   import { open } from "@tauri-apps/plugin-dialog";
   import { digitChoice } from "../lib/reducer";
-  import { pasteLinks } from "../lib/screens.svelte";
+  import { enqueueOne, pasteLinks } from "../lib/screens.svelte";
   import { reply } from "../lib/store.svelte";
 
   // The worker's question, over the screen that asked it. Text is typed into real inputs, so the caret,
@@ -55,6 +55,15 @@
     const pair = [at("artist"), at("title")];
     return pair.every((i) => i >= 0) ? pair : null;
   });
+
+  // Queued instead of downloaded now: the link waits behind whatever runs, and the question is let go. Not on
+  // the first launch, where letting the question go quits.
+  async function queueIt() {
+    const text = values[0] ?? "";
+    if (!text.trim()) return inputs[0]?.focus();
+    if (await enqueueOne(text)) reply("Cancel");
+    else inputs[0]?.focus();
+  }
 
   function key(e: KeyboardEvent) {
     if (e.ctrlKey && (e.key === "t" || e.key === "z" || e.key === "x")) return;
@@ -132,6 +141,12 @@
         <div class="box focus"><input bind:this={inputs[0]} bind:value={values[0]} onpaste={(e) => pasteLinks(e, (v) => (values[0] = v))} spellcheck="false" /></div>
         {#if body.browse}<button class="browse" onclick={browse}>Choose…</button>{/if}
       </div>
+      {#if body.links}
+        <div class="acts">
+          {#if body.escape !== "Quit"}<button class="plain" onclick={queueIt}>Add to queue</button>{/if}
+          <button class="go" onclick={() => reply({ Text: values[0] ?? "" })}>Download</button>
+        </div>
+      {/if}
     {/if}
     <p class="foot">
       {#if kind === "Choice"}<span><kbd>1-{body.options!.length}</kbd> answer</span>{#if hasPictures}<span><kbd>← →</kbd> move</span>{/if}<span><kbd>enter</kbd> choose</span>

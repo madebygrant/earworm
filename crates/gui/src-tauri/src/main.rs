@@ -458,6 +458,27 @@ fn theme_next(shell: State<Shell>) -> Theme {
     shell.switch(&name)
 }
 
+/// A theme picked by name from the settings' swatches, saved as `theme_next` saves.
+#[tauri::command]
+fn theme_to(name: String, shell: State<Shell>) -> Theme {
+    shell.switch(&name)
+}
+
+/// Each theme the walk reaches, with the three colours a swatch draws: its ground, its text and its accent.
+#[tauri::command]
+fn theme_swatches(shell: State<Shell>) -> Vec<(String, String, String, String)> {
+    let look = shell.look.lock().unwrap();
+    look.themes
+        .list()
+        .into_iter()
+        .filter_map(|name| {
+            let p = look.themes.named(name)?;
+            let v = vars(&p);
+            Some((name.to_string(), v["near"].clone(), v["text"].clone(), v["accent"].clone()))
+        })
+        .collect()
+}
+
 #[derive(Serialize)]
 struct Unlock {
     said: String,
@@ -876,7 +897,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            start, send, answer, stop, theme_next, cheat, rows, shelf_rows, search, artist_rows,
+            start, send, answer, stop, theme_next, theme_to, theme_swatches, cheat, rows, shelf_rows, search, artist_rows,
             release_rows, release_split, attention, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
             pick_changes, earned, shown, next_icons, next_player, switch_flag, lead_artist, new_titles, artist_at, next_kind, next_sort, formats, players, probe, tools, latest, acoustid_key, quit,
             enqueue, enqueue_fields, paste_links, unqueue, clear_queue
