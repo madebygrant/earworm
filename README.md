@@ -27,8 +27,8 @@ For when you want covers in front of you. Your library is shown as album
 sleeves, a run fills in track by track, and the common actions have buttons as
 well as keys. It runs on macOS (Apple Silicon) and Linux.
 
-![The desktop app's library: a playlist shown as a tile of four sleeves, with
-its details and actions in a sheet on the right and the keys along the bottom](docs/images/desktop/library.jpg)
+![The desktop app's Home: a sidebar of your music on the left, a card for an
+album with a track not downloaded, and the library as a wall of sleeves](docs/images/desktop/library.jpg)
 
 Download the `.dmg`, AppImage or `.deb` from the
 [latest release](https://github.com/madebygrant/earworm/releases/latest), or

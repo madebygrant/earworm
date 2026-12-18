@@ -89,18 +89,24 @@ functions as commands. `src/lib/reducer.ts` is the page's `App::apply`, `src/lib
 `handle_key` and `src/lib/screens.svelte.ts` the cursors and actions of the
 screens past the run and the library;
 `src/lib/msgs.json` is recorded from core's samples for its tests. The
-chrome is `App.svelte` laying out `screens/Header.svelte` (crumb, pills, the
-run's and queue's chips, the one search, Add playlist, settings), the screen
-with `screens/Back.svelte` over it, `screens/Detail.svelte` drawing
-`screens/Sheet.svelte` on the right, and `screens/Bar.svelte` with its hints
-from `src/lib/bar.ts`; the `h` sheet is `screens/Help.svelte` over
-`src/lib/keysheet.ts`. `src/lib/back.ts` is where the back link and the
-crumb lead, the step Esc takes. `Wall.svelte` is the scroller the library's
-wall, a folder's tracks and the tables sit in; the artists' cards, an
-artist's page and the settings scroll in their own grids. `Art.svelte` draws
+chrome is `App.svelte` laying out `screens/Sidebar.svelte` (Add from
+YouTube, the kinds, Artists, Downloads and the last download, Needs
+attention, Settings) beside `screens/Header.svelte` (the crumb with its
+"‹" back link, the one search, the ⓘ details button), the screen, and
+`screens/Dock.svelte` (progress or counts, the log, cliamp); a right-click
+or ⌘I opens `screens/Detail.svelte` drawing `screens/Sheet.svelte` in a
+drawer. ⌘K, `h` or `?` opens `screens/Help.svelte`, a palette over
+`src/lib/bar.ts`'s hints and `src/lib/keysheet.ts`. `src/lib/back.ts` is
+where the back link and the crumb lead, the step Esc takes, and
+`reachable()`/`viaLibrary`, the sidebar's way to the top of a section.
+`Wall.svelte` is the scroller the library's wall, a folder's tracks and the
+tables sit in; the artists' cards, an artist's page and the settings scroll
+in their own grids. `Art.svelte` draws
 a folder's sleeve or mosaic with `src/lib/wall.ts`, which also gives a
-tile's one badge. The screens are `Library.svelte`, `Artists.svelte`,
-`ArtistPage.svelte` and `Settings.svelte`. A run in progress is `Room.svelte` over `src/lib/run.ts`;
+tile's one badge. The screens are `Library.svelte` (Home: the
+attention cards and new releases over the wall), `Artists.svelte`,
+`ArtistPage.svelte`, `Settings.svelte` (four tabs) and `Review.svelte`, the
+unconfirmed tracks one at a time over core's `Candidates` and `Choose`. A run in progress is `Room.svelte` over `src/lib/run.ts`;
 a finished one, or a folder opened from disk, is `Run.svelte`, which draws
 an album as a masthead and a tracklist and a playlist as a wall. The queue is
 `Queue.svelte`, its link fields over the queued list, over the shell's
