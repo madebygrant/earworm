@@ -26,7 +26,10 @@ use crate::ytdlp;
 pub fn run(mut cfg: Config, tx: Sender<Msg>, cancel: Arc<AtomicBool>, stop: Arc<AtomicBool>, cmds: Receiver<Cmd>) {
     let mut tracks = Vec::new();
     let earlier = match ask_start(&mut cfg, &tx) {
-        Start::Playlist => Some(pipeline(&cfg, &tx, &cancel, &mut tracks, Pass::plain(cfg.pick))),
+        Start::Playlist => {
+            let gate = cfg.pick;
+            Some(pipeline(&mut cfg, &tx, &cancel, &mut tracks, Pass::plain(gate)))
+        }
         Start::Resync(saved) => Some(resync(&mut cfg, &tx, &cancel, &mut tracks, saved)),
         Start::Queue => None,
         /* Nothing has been synced and nothing has failed, so there is no
@@ -1196,12 +1199,14 @@ impl Pass {
 }
 
 fn pipeline(
-    cfg: &Config,
+    cfg: &mut Config,
     tx: &Sender<Msg>,
     cancel: &AtomicBool,
     tracks: &mut Vec<Track>,
     pass: Pass,
 ) -> Result<String> {
+    name_album(cfg, tx, ytdlp::album_folder);
+    let cfg = &*cfg;
     let _ = tx.send(Msg::Stage("listing playlist".into()));
     let listing = ytdlp::scan(cfg)?;
     *tracks = listing.tracks;
@@ -1667,6 +1672,26 @@ fn album_loudness(tx: &Sender<Msg>, tracks: &[Track]) {
     if skipped > 0 {
         let _ = tx.send(Msg::Log(format!("loudness: album: {skipped} tracks left out, tags unreadable")));
     }
+}
+
+/// Names a new album's folder `Artist - Title` where yt-dlp would call it `Album - Title`. Pinned on
+/// `cfg.folder`, so `write_manifest` records it as `#name` and every later sync lands in it.
+// A folder already holding this URL keeps its name, or an album downloaded before this would arrive again
+// beside itself.
+fn name_album(cfg: &mut Config, tx: &Sender<Msg>, probe: impl FnOnce(&str) -> Option<String>) {
+    let album = cfg.url.contains("/playlist?") && cfg.url.split(['?', '&']).any(|q| q.strip_prefix("list=").is_some_and(|id| id.starts_with(ALBUM_PREFIX)));
+    if cfg.folder.is_some() || !album || held_by(&cfg.dir, &cfg.url) {
+        return;
+    }
+    let _ = tx.send(Msg::Stage("reading the album's artist".into()));
+    if let Some(name) = probe(&cfg.url) {
+        cfg.folder = Some(import_folder(&cfg.dir, name, &cfg.url, &[], tx));
+    }
+}
+
+fn held_by(dir: &Path, url: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    entries.flatten().any(|e| manifest::load(&e.path()).url.as_deref() == Some(url))
 }
 
 /// The prefix YouTube Music gives a release, which is the one automatic signal
@@ -4034,9 +4059,9 @@ fn album_link(cfg: &Config, tx: &Sender<Msg>, asker: &Asker, find: impl Fn(&str,
             return None;
         }
     };
-    // Named for the record, not yt-dlp's `Album - Title`, and cleaned as an imported name is: a `/` in the
+    // `Artist - Title`, as `name_album` names a pasted album, and cleaned as an imported name is: a `/` in the
     // title would nest folders and a leading `..` would write outside `--dir`.
-    let Some(name) = import::folder_name(&hit.title).or_else(|| import::folder_name(title)) else {
+    let Some(name) = import::folder_name(&format!("{artist} - {}", hit.title)).or_else(|| import::folder_name(title)) else {
         let _ = tx.send(Msg::Flash(format!("{title} makes no folder name  ·  n takes a URL")));
         return None;
     };
@@ -4131,7 +4156,8 @@ fn sync_shelf(
     cfg.folder = manifest::load(&shelf.path).name;
     tracks.clear();
     let _ = tx.send(Msg::Restart);
-    Some(pipeline(cfg, tx, cancel, tracks, Pass::plain(cfg.pick)))
+    let gate = cfg.pick;
+    Some(pipeline(cfg, tx, cancel, tracks, Pass::plain(gate)))
 }
 
 /// Downloads and re-tags whatever came out `failed`. The archive names every
@@ -6562,6 +6588,45 @@ pub mod tests {
         });
         assert!(matches!(start, Start::Queue));
         assert_eq!(cfg.queue.links(), [QA, QB]);
+    }
+
+    #[test]
+    fn a_new_album_is_named_for_its_artist_and_an_old_one_keeps_its_folder() {
+        const ALBUM: &str = "https://music.youtube.com/playlist?list=OLAK5uy_x";
+        let dir = scratch("album-name");
+        let (tx, _rx) = mpsc::channel();
+        let mut cfg = config(true);
+        cfg.dir = dir.clone();
+        let named = |cfg: &mut Config| {
+            let asked = std::cell::Cell::new(false);
+            name_album(cfg, &tx, |_| { asked.set(true); Some("CAN - Tago Mago".into()) });
+            asked.get()
+        };
+
+        cfg.url = ALBUM.into();
+        assert!(named(&mut cfg));
+        assert_eq!(cfg.folder.as_deref(), Some("CAN - Tago Mago"));
+        assert!(!named(&mut cfg), "a pinned folder was renamed");
+
+        cfg.folder = None;
+        cfg.url = "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=OLAK5uy_x".into();
+        assert!(!named(&mut cfg), "one video is not an album");
+        cfg.url = QA.into();
+        assert!(!named(&mut cfg));
+
+        // Another playlist's folder of that name is not synced into.
+        std::fs::create_dir_all(dir.join("CAN - Tago Mago")).unwrap();
+        manifest::write(&dir.join("CAN - Tago Mago"), QA, std::iter::empty()).unwrap();
+        cfg.url = ALBUM.into();
+        named(&mut cfg);
+        assert_eq!(cfg.folder.as_deref(), Some("CAN - Tago Mago (2)"));
+
+        cfg.folder = None;
+        std::fs::create_dir_all(dir.join("Album - Tago Mago")).unwrap();
+        manifest::write(&dir.join("Album - Tago Mago"), ALBUM, std::iter::empty()).unwrap();
+        assert!(!named(&mut cfg), "an album synced before this would download again beside itself");
+        assert_eq!(cfg.folder, None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     // The console's unlock is a session's, so a music link saved unlocked is kept rather than dropped.
@@ -11348,7 +11413,7 @@ mod chapter_tests {
         let (link, _) = album_asked(&cfg, Reply::Choice(1));
         let link = link.unwrap();
         assert_eq!(link.url, hit().url);
-        assert_eq!(link.name.as_deref(), Some("Tago Mago"), "the folder took yt-dlp's `Album - ` title");
+        assert_eq!(link.name.as_deref(), Some("Can - Tago Mago"), "the folder took yt-dlp's `Album - ` title");
         let (link, seen) = album_asked(&cfg, Reply::Choice(0));
         assert!(link.is_none());
         assert!(flashes(&seen).iter().any(|f| f.contains("nothing downloaded")), "{:?}", flashes(&seen));
@@ -11518,7 +11583,7 @@ mod chapter_tests {
             answer(&rx, &|| worker.is_finished());
             worker.join().unwrap()
         });
-        assert_eq!(album.unwrap().name.as_deref(), Some("-..-Back-In Black"));
+        assert_eq!(album.unwrap().name.as_deref(), Some("AC-DC - ..-..-Back-In Black"));
     }
 
     // Esc on the page stops the search between tracks, and what was found so far is not downloaded.

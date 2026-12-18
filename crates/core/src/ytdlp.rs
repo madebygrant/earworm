@@ -224,13 +224,38 @@ fn album_line(line: &str, artist: &str, want: &str) -> Option<AlbumHit> {
     if by != "NA" && !by.is_empty() && !same_artist(by, artist) {
         return None;
     }
-    let title = ["Album - ", "EP - ", "Single - "].iter().find_map(|p| shown.strip_prefix(p)).unwrap_or(shown);
+    let title = RELEASE_PREFIXES.iter().find_map(|p| shown.strip_prefix(p)).unwrap_or(shown);
     same_title(title, want, crate::discover::album_key).then(|| AlbumHit {
         url: format!("https://{}/playlist?list={id}", crate::worker::MUSIC_HOST),
         title: title.to_string(),
         tracks: count.trim().parse().unwrap_or(0),
         by: by.to_string(),
     })
+}
+
+// How YouTube Music titles a release's playlist, and so what yt-dlp names its folder.
+const RELEASE_PREFIXES: [&str; 3] = ["Album - ", "EP - ", "Single - "];
+
+pub fn album_folder(url: &str) -> Option<String> {
+    album_folder_with(&crate::tools::bin("yt-dlp"), url)
+}
+
+/// `Artist - Title` for an album whose playlist yt-dlp calls `Album - Title`, read off its first entry.
+pub(crate) fn album_folder_with(bin: &str, url: &str) -> Option<String> {
+    let line = flat(bin, &["--playlist-end", "1", "--print", "%(playlist_title)s\t%(channel)s", url]).ok()?;
+    album_folder_line(line.lines().next()?)
+}
+
+// The channel is the artist's `- Topic` one. `None` when it names nobody, which leaves yt-dlp's own name.
+fn album_folder_line(line: &str) -> Option<String> {
+    let (shown, by) = line.split_once('\t')?;
+    let title = RELEASE_PREFIXES.iter().find_map(|p| shown.strip_prefix(p))?;
+    let by = by.trim();
+    let by = by.strip_suffix(" - Topic").unwrap_or(by);
+    if by.is_empty() || by == "NA" {
+        return None;
+    }
+    crate::import::folder_name(&format!("{by} - {title}"))
 }
 
 // YouTube Music can show a title in two scripts where Deezer has one ("樂-STAR ROCK-STAR" for "ROCK-STAR").
@@ -1027,6 +1052,15 @@ mod tests {
         assert_eq!(album_line(line, "Can", "Tago Mago").map(|h| h.by), Some("Can - Topic".to_string()));
         assert_eq!(album_line("OLAK5uy_c\tAlbum - Tago Mago\t7\tCandlemass - Topic", "Can", "Tago Mago"), None);
         assert!(same_artist("Can - Topic", "Can"));
+    }
+
+    // The line yt-dlp printed for CAN's album URL on both hosts.
+    #[test]
+    fn an_album_folder_is_its_artist_and_title() {
+        assert_eq!(album_folder_line("Album - Tago Mago (40th Anniversary Edition)\tCAN - Topic").as_deref(), Some("CAN - Tago Mago (40th Anniversary Edition)"));
+        assert_eq!(album_folder_line("EP - A/B\tSleep Token").as_deref(), Some("Sleep Token - A-B"));
+        assert_eq!(album_folder_line("Album - Tago Mago\tNA"), None, "no artist keeps yt-dlp's name");
+        assert_eq!(album_folder_line("Night drive\tSomebody"), None, "a playlist is not an album");
     }
 
     // The line yt-dlp printed for Stray Kids' ROCK-STAR, which Deezer titles in Latin only.

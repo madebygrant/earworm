@@ -189,3 +189,12 @@
   `the_unsure_lines_survive_every_writer_and_name_only_tracks_still_listed`,
   `a_departed_guess_is_counted_once_and_clears`,
   `a_copied_guess_arrives_as_a_guess`).
+- **A new album's folder is `Artist - Title`, pinned before the scan, and
+  an album already on disk keeps its folder.** yt-dlp calls a YouTube Music
+  album's playlist `Album - Title`. `name_album` reads the title and the
+  first entry's `- Topic` channel and sets `cfg.folder`, which
+  `write_manifest` records as `#name`. It skips any URL a folder's `#url`
+  already holds: those folders were named `Album - Title` and carry no
+  `#name`, so renaming them would download the whole album again into a
+  second folder
+  (`a_new_album_is_named_for_its_artist_and_an_old_one_keeps_its_folder`).
