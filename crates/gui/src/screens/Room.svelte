@@ -55,9 +55,9 @@
       </div>
       <div class="card table">
         <div class="toolbar">
-          <div class="seg3" role="group" aria-label="review">
-            <button class:on={!m.review} title="all" aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}><Icon name="all" /></button>
-            <button class:on={m.review} title="worth a look" aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}><Icon name="missing" /></button>
+          <div class="seg" role="group" aria-label="Show">
+            <button class:on={!m.review} aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}>All</button>
+            <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Needs a look</button>
           </div>
           <FilterBox bind:value={ui.filter} typing={ui.typing} placeholder="filter tracks" count={ui.filter || m.review ? `${shown.length} of ${tracks.length}` : ""} />
         </div>

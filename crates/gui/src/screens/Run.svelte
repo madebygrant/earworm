@@ -94,17 +94,15 @@
       {/if}
     {:else}
     <div class="toolbar">
-      <div class="seg3" role="group" aria-label="review">
-        <button class:on={!m.review} title="all" aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}><Icon name="all" /></button>
-        <button class:on={m.review} title="worth a look" aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}><Icon name="missing" /></button>
+      <div class="seg" role="group" aria-label="Show">
+        <button class:on={!m.review} aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}>All</button>
+        <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Needs a look</button>
       </div>
       <div class="seg3" role="group" aria-label="view">
         <button class:on={ui.mode === "tiles"} title="tiles" aria-pressed={ui.mode === "tiles"} onclick={() => (ui.mode = "tiles")}><Icon name="library" /></button>
         <button class:on={ui.mode === "list"} title="list" aria-pressed={ui.mode === "list"} onclick={() => (ui.mode = "list")}><Icon name="list" /></button>
       </div>
-      <div class="seg3" role="group" aria-label="next">
-        <button title="next unconfirmed" disabled={ui.typing} onclick={() => press("n")}><Icon name="open" /></button>
-      </div>
+      <button class="pill" disabled={ui.typing} onclick={() => press("n")}>Next to check</button>
       <FilterBox bind:value={ui.filter} typing={ui.typing} placeholder="filter tracks" count={narrowed ? `${shown.length} of ${m.tracks.length}` : ""} />
     </div>
     {/if}

@@ -90,13 +90,19 @@ functions as commands. `src/lib/reducer.ts` is the page's `App::apply`, `src/lib
 screens past the run and the library;
 `src/lib/msgs.json` is recorded from core's samples for its tests. The
 chrome is `App.svelte` laying out `screens/Header.svelte` (crumb, pills, the
-run's chip, search, theme), the screen, `screens/Detail.svelte` drawing
+run's and queue's chips, the one search, Add playlist, settings), the screen
+with `screens/Back.svelte` over it, `screens/Detail.svelte` drawing
 `screens/Sheet.svelte` on the right, and `screens/Bar.svelte` with its hints
 from `src/lib/bar.ts`; the `h` sheet is `screens/Help.svelte` over
-`src/lib/keysheet.ts`. `Wall.svelte` is the scroller every wall and table
-sits in, and `Art.svelte` draws a folder's sleeve or mosaic with
-`src/lib/wall.ts`. A run in progress is `Room.svelte` over `src/lib/run.ts`;
-a finished one, or a folder opened from disk, is `Run.svelte`. The queue is
+`src/lib/keysheet.ts`. `src/lib/back.ts` is where the back link and the
+crumb lead, the step Esc takes. `Wall.svelte` is the scroller the library's
+wall, a folder's tracks and the tables sit in; the artists' cards, an
+artist's page and the settings scroll in their own grids. `Art.svelte` draws
+a folder's sleeve or mosaic with `src/lib/wall.ts`, which also gives a
+tile's one badge. The screens are `Library.svelte`, `Artists.svelte`,
+`ArtistPage.svelte` and `Settings.svelte`. A run in progress is `Room.svelte` over `src/lib/run.ts`;
+a finished one, or a folder opened from disk, is `Run.svelte`, which draws
+an album as a masthead and a tracklist and a playlist as a wall. The queue is
 `Queue.svelte`, its link fields over the queued list, over the shell's
 `enqueue`, `enqueue_fields`, `paste_links`, `unqueue` and `clear_queue`, which send what they change through `publish`.
 `src/look.css` is the only stylesheet. Run it

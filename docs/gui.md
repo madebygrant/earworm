@@ -32,18 +32,19 @@ on this screen.
 
 The window has four parts:
 
-- **The header:** where you are, a pill for each screen (Library, Artists,
-  Playlists, Settings), the run's chip, the queue's chip, the track search
-  and the theme button. The run's chip appears once you sync a link: while
-  it downloads it counts the tracks, once finished it says how many failed
-  or want a look, and from anywhere else a click opens that folder again.
-  The queue's chip appears while links are waiting and opens the queue.
-- **The middle:** the screen itself, usually a wall of tiles or a table,
-  with a toolbar over it.
+- **The header:** what is open, with a link back to where it came from, a
+  pill for each screen (Library, Artists, Playlists), the run's chip, the
+  queue's chip, one search, Add playlist and a settings button. The run's
+  chip appears once you sync a link: while it downloads it counts the
+  tracks, once finished it says how many failed or want a look, and from
+  anywhere else a click opens that folder again. The queue's chip appears
+  while links are waiting and opens the queue.
+- **The middle:** the screen itself, with a "← Library" or "← Artists" link
+  above it that goes where Esc would.
 - **The sheet** on the right: the tile or row under the cursor in full, with
   buttons for what you can do to it.
-- **The bar** along the bottom: the keys that work on this screen, and the
-  counts.
+- **The bar** along the bottom: a few keys for this screen, `h` for the
+  rest, and the counts.
 
 ## A run
 
@@ -75,13 +76,16 @@ the track.
 ![The finished run as a wall of sleeves, each with its status, and the
 selected unsure track in the sheet](images/desktop/finished.jpg)
 
-A finished run shows the folder as a wall of sleeves, each showing the art
+A finished album opens as a record: its sleeve, title, artist and year over
+Play, Sync, Show in Finder and Export, a bar saying how many tracks need a
+look with a Review button (`v`), and a numbered tracklist. A finished
+playlist shows the folder as a wall of sleeves, each showing the art
 in its file once the run has written it. A track lookup could not place
 keeps YouTube's thumbnail, and one with no art at all is a numbered tile.
 The sheet says why each track has its status ("deezer found a
 match that didn't fit"), and its buttons search again, edit the tags or set
-the cover. The toolbar's warning button (`v`) narrows the folder to the
-tracks worth a look, and the arrow (`n`) jumps to the next one. The first
+the cover. Needs a look (`v`) narrows the folder to the tracks worth a
+look, and Next to check (`n`) jumps to the next one. The first
 time a run finishes with tracks to fix, a tip over the wall says how many and
 names those keys; Got it, or `v`, puts it away for good. `w` switches
 between tiles and a table:
@@ -94,27 +98,48 @@ confidence, status, where the tags came from and the length](images/desktop/list
 ![The library: one playlist as a mosaic of its tracks' sleeves, and the
 folder's details in the sheet](images/desktop/library.jpg)
 
-Esc from a folder goes back to the library. An album shows its sleeve and a
-playlist a mosaic of four of its tracks'. The toolbar narrows the wall to
-albums, playlists or custom playlists (`a`), sorts it by name, by last sync
-or by missing files (`s`), and switches between tiles and a table (`w`);
-`/` filters it. Enter opens a folder from disk, with no network, and `t`
-searches every track in the library. The keys are the terminal's, listed on
-the [keys](keys.md#library) page, and `h` shows the ones that work on the
-screen you're on.
+Esc from a folder goes back to the library. An album shows its sleeve with
+its title over its artist, and a playlist a mosaic of four of its tracks'. A
+tile carries a badge only when it has something to say: missing tracks, or
+that it is a playlist. New releases from artists you star show as a banner
+over the wall. Show narrows the wall to albums, playlists or custom
+playlists (`a`), Sort orders it by name, by last sync or by missing files
+(`s`), and the two icons switch between tiles and a table (`w`). The sheet
+leads with Open, then Play, Sync, Show in Finder and Export, with Rename and
+Remove as small links under them.
 
-`b` opens the artists in your library as a table, starred ones first, with
-their track and album counts and any new releases.
-Enter on one opens their releases, top tracks and related artists.
+The search in the header (`/`) narrows the folders as you type and lists
+the tracks it finds under them; All tracks, or `t`, opens every match. Enter
+opens a folder from disk, with no network. The keys are the terminal's,
+listed on the [keys](keys.md#library) page, and `h` shows the ones that work
+on the screen you're on.
+
+## Artists
+
+`b`, or the Artists pill, opens the artists in your library as photo cards,
+with new releases from the ones you star on cards above them. The star on
+each card stars that artist (`*`), Everyone and Starred choose who is shown,
+and the filter box (`/`) narrows them by name. Photos come from Deezer for
+the cards on screen.
+
+Enter or a double-click opens an artist's page: their photo, a Star and a
+Show in library button (`o`), and tabs for their releases, top tracks and
+related artists (Tab). The releases you hold come first, each with how much
+of it is here, then the rest, with Albums and EPs or Everything (`a`). The
+sheet's button fits the release under the cursor.
 
 ## Settings
 
-![The settings screen: every setting with its value, where the value came
-from, and what it does](images/desktop/settings.jpg)
+![The settings screen: settings in sections for downloads, identifying
+tracks, extras, appearance and the app, each with a switch or a choice and
+a line on what it does](images/desktop/settings.jpg)
 
-`,` opens every setting, its value, and whether that came from the config
-file, a flag or the default. Enter or space changes one and writes it to the
-config, so the terminal app picks it up too. The theme button in the header
+`,`, or the settings button in the header, opens the settings in sections:
+downloads, identifying tracks, extras, appearance and the app. Each says
+what it does beside its switch or choice, and one set on the command line
+says so and stays as the flag set it. A click, or Enter or space, changes a
+setting and writes it to the config, so the terminal app picks it up too.
+The format and the player are picked by name. Next theme, under Appearance,
 and `^t` switch between the same five themes as the terminal, plus any of
 your own.
 
@@ -136,8 +161,8 @@ close the app is offered back at the next start.
 
 ## Keys and the mouse
 
-Every key in [keys](keys.md) works here, and `w` is the one key only the
-desktop app has. The mouse is another way to do the same things: clicking a
+Every key in [keys](keys.md) works here. Two are the desktop app's own: `w`
+switches tiles and a table, and `*` on an artist's page stars them. The mouse is another way to do the same things: clicking a
 tile or row moves the cursor there, double-clicking a folder or an artist
 opens it, and the pills, toolbar buttons and sheet buttons do what a key
 does: most press it, and the rest set the same state the key walks to, as
