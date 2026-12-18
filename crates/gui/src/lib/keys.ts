@@ -413,8 +413,8 @@ function targets(): number[] {
 }
 
 /** The keys the detail pane's buttons stand for, so a click and a key are one action. */
-export function press(key: string) {
-  void handleKey(new KeyboardEvent("keydown", { key }));
+export function press(key: string): Promise<void> {
+  return handleKey(new KeyboardEvent("keydown", { key }));
 }
 
 async function trackKey(e: KeyboardEvent) {

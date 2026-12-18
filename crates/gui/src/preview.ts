@@ -1,7 +1,8 @@
 // Dev builds opened in a browser rather than the app: replays a session recorded by the debug app
 // (`EARWORM_SESSION`) with IPC mocked, so each screen can be drawn and captured where the app's own
 // window cannot be. `?file=` names the session, `?upto=` how many of its messages to apply, and `quit`,
-// `logs`, `mode` and `tokens` set the page's own state. Never in a build.
+// `logs`, `mode` and `tokens` set the page's own state. `?keys=25:b,25:Enter` presses keys before the
+// message at that index, for screens a message alone never opens, such as an artist's page. Never in a build.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 const q = new URLSearchParams(location.search);
@@ -11,7 +12,32 @@ if (q.has("tokens")) session.theme = { ...session.theme, vars: {} };
 // The history holds every question, answered or not; one is still open only if it is the last thing applied.
 const upto: unknown[] = session.msgs.slice(0, Number(q.get("upto") ?? session.msgs.length));
 const asks = (m: unknown) => typeof m === "object" && m !== null && ("Ask" in m || "Pick" in m);
-const msgs = upto.filter((m, i) => !asks(m) || i === upto.length - 1);
+const msgs = upto.map((m, i) => [i, m] as const).filter(([i, m]) => !asks(m) || i === upto.length - 1);
+// The reducer drops a page's lists unless that page is open, so messages after the first key wait for it.
+const steps = (q.get("keys") ?? "").split(",").filter(Boolean).map((s) => {
+  const at = s.indexOf(":");
+  return { at: Number(s.slice(0, at)), key: s.slice(at + 1) };
+});
+const first = steps[0]?.at ?? Infinity;
+
+async function drive() {
+  const { dispatch } = await import("./lib/store.svelte");
+  const { press } = await import("./lib/keys");
+  // Long enough for the screen's own refresh, which picks the row a key acts on, to answer.
+  const settle = () => new Promise((r) => setTimeout(r, 300));
+  let step = 0;
+  for (const [i, m] of msgs.filter(([i]) => i >= first)) {
+    for (; step < steps.length && steps[step].at <= i; step++) {
+      await settle();
+      await press(steps[step].key);
+    }
+    dispatch(m as Parameters<typeof dispatch>[0]);
+  }
+  for (; step < steps.length; step++) {
+    await settle();
+    await press(steps[step].key);
+  }
+}
 
 mockWindows("main");
 // Vite serves the files `server.fs.allow` names at `/@fs`, so a session's covers draw where `asset:` cannot load.
@@ -22,7 +48,8 @@ mockIPC(
     const a = args as Record<string, unknown>;
     switch (cmd) {
       case "start":
-        return { theme: session.theme, statuses: session.statuses, setup: session.setup, replay: msgs.map((msg, seq) => ({ seq, msg })) };
+        if (steps.length) setTimeout(drive, 100);
+        return { theme: session.theme, statuses: session.statuses, setup: session.setup, replay: msgs.filter(([i]) => i < first).map(([seq, msg]) => ({ seq, msg })) };
       case "tools":
         return session.tools;
       // Identity orders: the session is already in the worker's order, and the preview narrows nothing.
