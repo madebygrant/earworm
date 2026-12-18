@@ -1674,24 +1674,46 @@ fn album_loudness(tx: &Sender<Msg>, tracks: &[Track]) {
     }
 }
 
-/// Names a new album's folder `Artist - Title` where yt-dlp would call it `Album - Title`. Pinned on
+/// Names an album's folder `Artist - Title` where yt-dlp would call it `Album - Title`. Pinned on
 /// `cfg.folder`, so `write_manifest` records it as `#name` and every later sync lands in it.
-// A folder already holding this URL keeps its name, or an album downloaded before this would arrive again
-// beside itself.
+// A folder already holding this album is synced in place, moved first if it still has yt-dlp's name and
+// nobody pinned another: a new folder would download the whole album again beside it.
 fn name_album(cfg: &mut Config, tx: &Sender<Msg>, probe: impl FnOnce(&str) -> Option<String>) {
-    let album = cfg.url.contains("/playlist?") && cfg.url.split(['?', '&']).any(|q| q.strip_prefix("list=").is_some_and(|id| id.starts_with(ALBUM_PREFIX)));
-    if cfg.folder.is_some() || !album || held_by(&cfg.dir, &cfg.url) {
+    let Some(list) = album_list(&cfg.url).filter(|_| cfg.folder.is_none()) else { return };
+    let held = holder(&cfg.dir, list);
+    let current = held.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+    let stale = current.as_deref().is_some_and(|c| ytdlp::RELEASE_PREFIXES.iter().any(|p| c.starts_with(p)));
+    if held.is_some() && !stale {
+        cfg.folder = current;
         return;
     }
     let _ = tx.send(Msg::Stage("reading the album's artist".into()));
-    if let Some(name) = probe(&cfg.url) {
-        cfg.folder = Some(import_folder(&cfg.dir, name, &cfg.url, &[], tx));
+    let Some(name) = probe(&cfg.url) else { return };
+    let name = import_folder(&cfg.dir, name, &cfg.url, &[], tx);
+    if let (Some(folder), Some(current)) = (held, current) {
+        if let Err(err) = move_shelf(&cfg.dir, tx, &folder, &current, &name) {
+            let _ = tx.send(Msg::Log(format!("{current}: {err:#}  ·  synced under its old name")));
+            return;
+        }
+        let _ = tx.send(Msg::Log(format!("{current} is now {name}")));
+        let _ = tx.send(Msg::Library { shelves: library_all(&cfg.dir), show: false });
     }
+    cfg.folder = Some(name);
 }
 
-fn held_by(dir: &Path, url: &str) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else { return false };
-    entries.flatten().any(|e| manifest::load(&e.path()).url.as_deref() == Some(url))
+// A watch link with a `list=` is one video, so only a playlist link counts.
+fn album_list(url: &str) -> Option<&str> {
+    if !url.contains("/playlist?") {
+        return None;
+    }
+    url.split(['?', '&']).filter_map(|q| q.strip_prefix("list=")).find(|id| id.starts_with(ALBUM_PREFIX))
+}
+
+// By the list id, since the same album arrives with and without `&drli=1` and the like.
+fn holder(dir: &Path, list: &str) -> Option<PathBuf> {
+    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|path| {
+        manifest::load(path).url.as_deref().and_then(album_list) == Some(list)
+    })
 }
 
 /// The prefix YouTube Music gives a release, which is the one automatic signal
@@ -3116,6 +3138,25 @@ fn rename_shelf(
         bail!("{name} is already a folder here  ·  pick another name");
     }
 
+    move_shelf(&cfg.dir, tx, folder, &current, &name)?;
+
+    if pin_open_run(cfg, tracks, folder, &name) {
+        // The run on screen is this folder, so it has moved under it.
+        let _ = tx.send(Msg::Playlist(name.clone()));
+        let _ = tx.send(Msg::Folder(to.clone()));
+    }
+    let _ = tx.send(Msg::Library {
+        shelves: library_all(&cfg.dir),
+        show: false,
+    });
+    let _ = tx.send(Msg::Flash(format!("renamed to {name}")));
+    Ok(())
+}
+
+/// Moves a folder to `name` beside it, taking its `.m3u8`, the custom playlists and the player with it,
+/// and pins the name so a sync lands there.
+fn move_shelf(dir: &Path, tx: &Sender<Msg>, folder: &Path, current: &str, name: &str) -> Result<()> {
+    let to = folder.parent().context("that folder has nowhere to sit")?.join(name);
     /* Before the move, since the stored name is built from the path this
        folder has now: afterwards there is nothing left that names it. */
     player::forget(folder);
@@ -3123,7 +3164,7 @@ fn rename_shelf(
         .with_context(|| format!("renaming {} to {name}", folder.display()))?;
 
     // A custom playlist names its tracks by folder, so a local id would be orphaned by the move.
-    if let Err(err) = playlists::rehome(&cfg.dir, &current, &name) {
+    if let Err(err) = playlists::rehome(dir, current, name) {
         let _ = tx.send(Msg::Log(format!("custom playlists: {err}")));
     }
 
@@ -3141,19 +3182,8 @@ fn rename_shelf(
             let _ = manifest::set_playlist(&to, &format!("{name}.m3u8"));
         }
     }
-    manifest::set_name(&to, &name)
+    manifest::set_name(&to, name)
         .with_context(|| format!("recording the name in {}", manifest::path(&to).display()))?;
-
-    if pin_open_run(cfg, tracks, folder, &name) {
-        // The run on screen is this folder, so it has moved under it.
-        let _ = tx.send(Msg::Playlist(name.clone()));
-        let _ = tx.send(Msg::Folder(to.clone()));
-    }
-    let _ = tx.send(Msg::Library {
-        shelves: library_all(&cfg.dir),
-        show: false,
-    });
-    let _ = tx.send(Msg::Flash(format!("renamed to {name}")));
     Ok(())
 }
 
@@ -6591,7 +6621,7 @@ pub mod tests {
     }
 
     #[test]
-    fn a_new_album_is_named_for_its_artist_and_an_old_one_keeps_its_folder() {
+    fn an_album_is_named_for_its_artist_and_one_on_disk_moves_to_that_name() {
         const ALBUM: &str = "https://music.youtube.com/playlist?list=OLAK5uy_x";
         let dir = scratch("album-name");
         let (tx, _rx) = mpsc::channel();
@@ -6614,18 +6644,28 @@ pub mod tests {
         cfg.url = QA.into();
         assert!(!named(&mut cfg));
 
-        // Another playlist's folder of that name is not synced into.
-        std::fs::create_dir_all(dir.join("CAN - Tago Mago")).unwrap();
-        manifest::write(&dir.join("CAN - Tago Mago"), QA, std::iter::empty()).unwrap();
+        // Downloaded before folders were named for the artist, under a URL with extra parameters.
+        let old = dir.join("Album - Tago Mago");
+        std::fs::create_dir_all(&old).unwrap();
+        manifest::write(&old, &format!("{ALBUM}&drli=1"), std::iter::empty()).unwrap();
+        std::fs::write(old.join("Album - Tago Mago.m3u8"), "#EXTM3U\n").unwrap();
         cfg.url = ALBUM.into();
+        assert!(named(&mut cfg));
+        let moved = dir.join("CAN - Tago Mago");
+        assert_eq!(cfg.folder.as_deref(), Some("CAN - Tago Mago"));
+        assert!(!old.exists() && moved.join("CAN - Tago Mago.m3u8").is_file());
+        assert_eq!(manifest::load(&moved).name.as_deref(), Some("CAN - Tago Mago"));
+
+        // Pasted again, it syncs where it is without asking anything.
+        cfg.folder = None;
+        assert!(!named(&mut cfg));
+        assert_eq!(cfg.folder.as_deref(), Some("CAN - Tago Mago"));
+
+        // Another playlist's folder of that name is not synced into.
+        cfg.folder = None;
+        cfg.url = "https://music.youtube.com/playlist?list=OLAK5uy_y".into();
         named(&mut cfg);
         assert_eq!(cfg.folder.as_deref(), Some("CAN - Tago Mago (2)"));
-
-        cfg.folder = None;
-        std::fs::create_dir_all(dir.join("Album - Tago Mago")).unwrap();
-        manifest::write(&dir.join("Album - Tago Mago"), ALBUM, std::iter::empty()).unwrap();
-        assert!(!named(&mut cfg), "an album synced before this would download again beside itself");
-        assert_eq!(cfg.folder, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

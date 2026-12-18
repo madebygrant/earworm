@@ -234,7 +234,7 @@ fn album_line(line: &str, artist: &str, want: &str) -> Option<AlbumHit> {
 }
 
 // How YouTube Music titles a release's playlist, and so what yt-dlp names its folder.
-const RELEASE_PREFIXES: [&str; 3] = ["Album - ", "EP - ", "Single - "];
+pub(crate) const RELEASE_PREFIXES: [&str; 3] = ["Album - ", "EP - ", "Single - "];
 
 pub fn album_folder(url: &str) -> Option<String> {
     album_folder_with(&crate::tools::bin("yt-dlp"), url)
