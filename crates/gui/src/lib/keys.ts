@@ -25,6 +25,17 @@ export async function handleKey(e: KeyboardEvent) {
     e.preventDefault();
     return void walkTheme();
   }
+  // The command palette and the details drawer, the two shortcuts the window keeps for itself.
+  // Never over a question: a row run from the palette would answer it.
+  const asking = !!app.model.prompt || ui.quitting || screens.clearing || screens.discard || !!screens.toast || consoleHooks.isOpen();
+  if ((e.metaKey || e.ctrlKey) && e.key === "k" && !asking) {
+    e.preventDefault();
+    return void (screens.help = !screens.help);
+  }
+  if (e.metaKey && e.key === "i" && !asking) {
+    e.preventDefault();
+    return void (ui.details = !ui.details);
+  }
   // ⌘c copies and ⌘r is not retry: the platform's shortcuts are left to the platform.
   if (e.metaKey || e.altKey) return;
   if (consoleHooks.isOpen()) return;
@@ -49,6 +60,8 @@ export async function handleKey(e: KeyboardEvent) {
   if (ui.quitting) return quitKey(e);
   if (screens.discard) return discardKey(e);
   if (screens.clearing) return clearingKey(e);
+  // A box keeps its own Esc, which hands the keys back to the screen.
+  if (ui.details && e.key === "Escape" && !(e.target instanceof HTMLInputElement)) return e.preventDefault(), void (ui.details = false);
   // The sheet swallows the key that closes it, or closing it would be a guess about what the key also did.
   if (screens.help && e.key !== "q") {
     e.preventDefault();

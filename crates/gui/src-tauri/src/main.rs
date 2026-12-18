@@ -418,6 +418,16 @@ fn next_icons(icons: earworm_core::icons::Icons) -> earworm_core::icons::Icons {
     icons.next()
 }
 
+/// The theme the window opens in: graphite when nothing chose one, so cover art carries the colour; the
+/// terminal keeps warm. A theme named anywhere, or a `[colors]` table painted on the default, wins.
+fn desktop_theme(cfg: &Config) -> (String, Palette) {
+    let chosen = cfg.sources.get("theme").is_some_and(|s| *s != config::Source::Default) || cfg.theme_overridden;
+    match cfg.themes.named("graphite").filter(|_| !chosen) {
+        Some(graphite) => ("graphite".into(), graphite),
+        None => (cfg.theme_name.clone(), cfg.theme),
+    }
+}
+
 /// The player after this one, for the settings row.
 #[tauri::command]
 fn next_player(player: earworm_core::player::Choice) -> earworm_core::player::Choice {
@@ -823,6 +833,7 @@ fn main() {
     let shell = match &built {
         Ok(cfg) => {
             tools::configure(&cfg.tools);
+            let (theme_name, palette) = desktop_theme(cfg);
             Shell {
                 setup: Setup {
                     text: cfg.describe(),
@@ -832,7 +843,7 @@ fn main() {
                     dir: tilde(&cfg.dir),
                     key: cfg.acoustid_key.is_some(),
                 },
-                look: Mutex::new(Look { themes: cfg.themes.clone(), name: cfg.theme_name.clone(), palette: cfg.theme }),
+                look: Mutex::new(Look { themes: cfg.themes.clone(), name: theme_name, palette }),
                 config_file: cfg.config_file.clone(),
                 overridden: cfg.theme_overridden,
                 unlocked: Arc::clone(&cfg.unlocked),

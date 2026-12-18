@@ -23,8 +23,9 @@
   import Toast from "./screens/Toast.svelte";
   import Dialog from "./screens/Dialog.svelte";
   import FirstLaunch from "./screens/FirstLaunch.svelte";
-  import Bar from "./screens/Bar.svelte";
+  import Dock from "./screens/Dock.svelte";
   import Header from "./screens/Header.svelte";
+  import Sidebar from "./screens/Sidebar.svelte";
   import Pick from "./screens/Pick.svelte";
   import Quit from "./screens/Quit.svelte";
   import Run from "./screens/Run.svelte";
@@ -39,7 +40,7 @@
   const library = $derived(m.library);
   const first = $derived(firstScreen(m) ? m.prompt!.prompt : null);
   const dialog = $derived(m.prompt && !first ? m.prompt.prompt : null);
-  // A run in progress has its own right-hand column, the run's card, in place of the sheet.
+  // The details drawer has something to show; a run in progress shows its own card instead.
   const running = $derived(!first && isRunning());
   const detail = $derived(
     !first && !running &&
@@ -51,6 +52,10 @@
       : m.view === "Pick" || m.view === "Artist"),
   );
 
+  // A drawer with nothing to show is closed, or its Esc would swallow the key on a screen that draws none.
+  $effect(() => {
+    if (!detail && ui.details) ui.details = false;
+  });
   // `N` named a list: the worker carries on and the picker is the page's, so it opens here, once.
   $effect(() => {
     const name = m.pickTracks;
@@ -176,7 +181,7 @@
       page: m.view === "Artist" ? { name: m.page.name, section: screens.section, releases: screens.releaseRows.length, error: m.page.error } : null,
       settingsAt: m.view === "Settings" ? sc.settingRows()[screens.settingsAt]?.key : null,
       queue: m.queue,
-      hints: [...document.querySelectorAll(".bar .hints > span")].map((e) => e.textContent?.trim()).join(" | "),
+      details: ui.details,
       byArtist: ui.byArtist?.[0] ?? null,
       filter: ui.filter,
       marked: m.marked,
@@ -196,9 +201,19 @@
 {@html sprite}
 
 <div class="shell stage">
+<Sidebar />
+<div class="column">
 <Header />
 
-<main class="app" class:no-detail={!detail}>
+<!-- A right-click shows what it was on in the drawer; a screen whose click opens instead handles its own. -->
+<main class="app" oncontextmenu={(e) => {
+  const on = (e.target as HTMLElement).closest<HTMLElement>("[data-k]");
+  // A click there marks a track, so it is not replayed: details must never change what downloads.
+  if (!on || e.defaultPrevented || m.picking !== null || m.view === "Pick") return;
+  e.preventDefault();
+  on.click();
+  ui.details = true;
+}}>
   {#if app.error}
     <section class="view"><div class="fail"><h1>earworm could not start</h1><pre>{app.error}</pre></div></section>
   {:else if first}
@@ -226,11 +241,12 @@
   {:else}
     <Library />
   {/if}
-  {#if detail}<Detail {press} />{/if}
 </main>
 
-<Bar />
+<Dock />
 </div>
+</div>
+{#if detail && ui.details}<div class="drawer"><Detail {press} /></div>{/if}
 
 {#if dialog}<Dialog prompt={dialog} />{/if}
 {#if ui.quitting}<Quit />{/if}

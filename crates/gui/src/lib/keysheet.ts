@@ -5,7 +5,7 @@ import type { View } from "./reducer";
 
 export type Group = [string, [string, string][]];
 
-const MOVE: [string, string][] = [["j k ↑ ↓", "move"], ["^d ^u", "by a screenful"], ["g G", "first, last"]];
+export const MOVE: [string, string][] = [["j k ↑ ↓", "move"], ["^d ^u", "by a screenful"], ["g G", "first, last"]];
 
 export const SHEETS: Record<View, [string, Group[]]> = {
   Tracks: ["track list", [

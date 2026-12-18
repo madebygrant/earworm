@@ -2,9 +2,9 @@
    lacks it, so main.rs derives card2, glass, accent2, glow and scrim. */
 /* graphite until core's palette is painted over it, with its derived slots as main.rs works them out. */
 :root { color-scheme: dark;
-  --text:#F1F2F4; --accent:#9DB7FF; --cursor:#7CDDB2; --warn:#F5B867; --error:#FF8F87; --muted:#A0A6B2;
-  --rule:#4E525C; --surface:#262A31; --unsure:#B9BEC8; --ink:#16181D; --near:#1D2026; --far:#121418;
-  --card2:#1C1F25; --glass:rgba(38, 42, 49, 0.82); --accent2:#6C7EAE; --glow:rgba(157, 183, 255, 0.22); --scrim:rgba(18, 20, 24, 0.78); }
+  --text:#EDEBE6; --accent:#F2B84B; --cursor:#6FD3C9; --warn:#FF9A76; --error:#FF8080; --muted:#A3A09A;
+  --rule:#46464C; --surface:#1A1A1D; --unsure:#D8BE96; --ink:#1A1406; --near:#141417; --far:#0C0C0E;
+  --card2:#131316; --glass:rgba(26, 26, 29, 0.82); --accent2:#A27C36; --glow:rgba(242, 184, 75, 0.22); --scrim:rgba(12, 12, 14, 0.78); }
 /* light on a light system, so the window does not open dark and then flip. */
 @media (prefers-color-scheme: light) { :root { color-scheme: light;
   --text:#26221E; --accent:#7C540E; --cursor:#116E62; --warn:#845206; --error:#AA2828; --muted:#696258;
@@ -31,10 +31,11 @@ main.app { display: grid; min-height: 0; }
 .console { position: fixed; left: 0; right: 0; bottom: 84px; background: var(--surface); border-top: 1px solid var(--accent); padding: 4px 16px; display: flex; gap: 1ch; z-index: 6; }
 .console input { flex: 1; outline: none; }
 /* The redesign's chrome: header, the screens between, then the floating bar. Room for the traffic lights. */
-.shell { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; padding: 18px 24px 16px; }
-main.app, main.app.no-detail { grid-template-columns: minmax(0, 1fr) var(--sheet); gap: 18px; }
-main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 1100px) { main.app, main.app.no-detail { grid-template-columns: minmax(0, 1fr); } }
+/* The sidebar, then a column of the header, the screen and the dock. */
+.shell { height: 100%; display: grid; grid-template-columns: 228px minmax(0, 1fr); }
+.column { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; padding: 18px 24px 0; }
+main.app { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) { .shell { grid-template-columns: 64px minmax(0, 1fr); } }
 /* A wall: its toolbar stays put while the sleeves scroll under it, and the log keeps its third. */
 .view.walled { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 /* A run: its counts and table, and its own card where the sheet would be. */
@@ -427,9 +428,9 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 /* A table's secondary columns: the number, the folder, the year. */
 .look td.a { color: var(--muted); font-size: 13px; }
 /* The pick gate's buttons are the sheet's; below the width that hides the sheet they move up here. */
-.look .toolbar .go { display: none; padding: 7px 16px; border-radius: 999px; font-weight: 700; background: var(--accent); color: var(--ink); }
+.look .toolbar .go { display: inline-flex; gap: 8px; align-items: center; padding: 7px 16px; border-radius: 999px; font-weight: 700; background: var(--accent); color: var(--ink); }
 .look .toolbar .go.plain { background: none; color: var(--text); border: 1px solid var(--line); }
-@media (max-width: 1100px) { .look .toolbar .go { display: inline-flex; gap: 8px; align-items: center; } }
+
 
 /* The queue: its Clear button shows at every width, unlike the pick gate's, which the sheet has when wide. */
 .look .toolbar .clear, .look .dialog .acts button { display: inline-flex; gap: 8px; align-items: center; padding: 7px 16px; border-radius: 999px; font-weight: 700; background: none; color: var(--text); border: 1px solid var(--line); }
@@ -561,3 +562,53 @@ main.app.no-detail { grid-template-columns: minmax(0, 1fr); }
 .look .switch[aria-checked="true"] i { background: var(--ink); }
 .look .switch:disabled, .look .settings .seg button:disabled { opacity: .45; cursor: default; }
 .look .settings .plain { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The sidebar: where you can go, always on screen. Narrow, it keeps only the icons. */
+.look nav.side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 16px; background: var(--far); border-right: 1px solid var(--line); }
+.look nav.side .logo { padding: 2px 8px 16px; font-size: 18px; }
+.look nav.side .logo i { width: 26px; height: 26px; }
+.look nav.side h2 { margin: 16px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.look nav.side button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 9px; color: var(--muted); font-weight: 600; text-align: left; }
+.look nav.side button:hover:not(:disabled) { color: var(--text); }
+.look nav.side button.on { background: var(--card); color: var(--text); }
+.look nav.side button:disabled { opacity: .45; cursor: default; }
+.look nav.side .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look nav.side .n { flex: none; font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.look nav.side .badge { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--card); color: var(--accent); font-size: 12px; font-weight: 700; }
+.look nav.side .dot { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--cursor); }
+.look nav.side .sub { min-height: 30px; padding-left: 38px; font-size: 13px; font-weight: 500; }
+.look nav.side .add { justify-content: center; min-height: 42px; margin: 0 2px 6px; background: var(--accent); color: var(--ink); font-weight: 800; }
+.look nav.side .add:hover:not(:disabled) { color: var(--ink); }
+.look nav.side .fill { flex: 1; min-height: 16px; }
+@media (max-width: 760px) { .look nav.side .name, .look nav.side .n, .look nav.side h2, .look nav.side .sub, .look nav.side .logo, .look nav.side .add span { display: none; } }
+.look .tools .search kbd.hint { margin-left: auto; color: var(--muted); }
+
+/* The dock: what is happening, wherever you are. */
+.look footer.dock { display: flex; align-items: center; gap: 18px; padding: 10px 2px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.look footer.dock .now { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.look footer.dock .line { display: flex; gap: 14px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.look footer.dock .line .fill { flex: 1; }
+.look footer.dock .log { flex: none; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+.look footer.dock .log.warn { color: var(--warn); border-color: var(--warn); }
+.look footer.dock .round:disabled { opacity: .45; cursor: default; }
+.look footer.dock .player { flex: none; display: flex; align-items: center; gap: 10px; }
+.look footer.dock .round { width: 34px; height: 34px; border-radius: 17px; border: 1px solid var(--line); display: grid; place-items: center; }
+.look footer.dock .said { display: flex; flex-direction: column; line-height: 1.25; max-width: 280px; }
+.look footer.dock .said b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The details drawer, over the screen's right edge while it is asked for. */
+.drawer { position: fixed; top: 76px; right: 24px; bottom: 72px; width: var(--sheet); z-index: 4; display: flex; }
+.drawer .look .sheet { flex: 1; box-shadow: 0 20px 60px var(--scrim); }
+@media (max-width: 1100px) { .drawer .look .sheet { display: flex; } }
+
+/* The ⌘K palette: every key this screen has, searchable, each one runnable. */
+.look .dialog.palette { width: min(100%, 620px); padding: 0; gap: 0; overflow: hidden; }
+.look .palette input { padding: 16px 18px; font-size: 16px; border-bottom: 1px solid var(--line); outline: none; caret-color: var(--accent); }
+.look .palette .list { max-height: 56vh; overflow: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; }
+.look .palette h4 { margin: 12px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.look .palette .list button { display: flex; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.look .palette .list button.cur { background: var(--card-2); }
+.look .palette .list button:disabled { color: var(--muted); cursor: default; }
+.look .palette .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 10px; font-size: 13px; }
+.look .palette .none { padding: 10px; color: var(--muted); }
+.look .palette .foot { display: flex; gap: 18px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }

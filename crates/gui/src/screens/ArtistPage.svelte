@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Back from "./Back.svelte";
   import { press } from "../lib/keys";
   import type { AlbumRow } from "../lib/protocol";
   import { complete, pageSection, relatedRows, screens, topRows, type Section } from "../lib/screens.svelte";
@@ -66,7 +65,6 @@
 
 <section class="view walled">
   <div class="look">
-    <Back />
     <div class="scroll page" bind:this={list}>
       <header class="masthead">
         <span class="photo">{#if photo}<img src={photo} alt="" />{:else}{initial(page.name)}{/if}</span>

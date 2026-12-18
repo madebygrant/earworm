@@ -77,6 +77,16 @@
   function select(s: Shelf) {
     app.model = { ...app.model, shelf: s.path };
   }
+  // One click opens, as a music app does; a right-click selects and shows the details instead.
+  function open(s: Shelf) {
+    select(s);
+    void press("Enter");
+  }
+  function details(e: MouseEvent, s: Shelf) {
+    e.preventDefault();
+    select(s);
+    ui.details = true;
+  }
 
   // Title over artist, as a record sleeve reads; a row with no artist says how big it is instead.
   const title = (s: Shelf) => s.title || s.name;
@@ -136,7 +146,7 @@
         {#snippet head()}<tr><th></th><th>title</th><th>artist</th><th>kind</th><th>tracks</th><th>synced</th></tr>{/snippet}
         {#each rows as s (s.path)}
           {#if ui.mode === "list"}
-            <tr class:cur={s.path === m.shelf} data-k={s.path} use:watch={s.path} onclick={() => select(s)} ondblclick={() => press("Enter")}>
+            <tr class:cur={s.path === m.shelf} data-k={s.path} use:watch={s.path} onclick={() => open(s)} oncontextmenu={(e) => details(e, s)}>
               <td><span class="sleeve" class:empty={bare(s)}><Art shelf={s} /></span></td>
               <td><span class="t">{title(s)}</span></td>
               <td class="a">{s.artist ?? ""}</td>
@@ -146,7 +156,7 @@
             </tr>
           {:else}
             <div class="s" class:empty={bare(s)} class:cur={s.path === m.shelf} data-k={s.path} use:watch={s.path} role="button" tabindex="-1"
-              onclick={() => select(s)} ondblclick={() => press("Enter")} onkeydown={() => {}}>
+              onclick={() => open(s)} oncontextmenu={(e) => details(e, s)} onkeydown={() => {}}>
               <Art shelf={s} />
               {#if badge(s)}{@const [said, tone] = badge(s)!}<span class="st {tone}">{said}</span>{/if}
               <div class="cap">{title(s)}<small>{under(s)}</small></div>

@@ -4,6 +4,7 @@
 // `logs`, `mode` and `tokens` set the page's own state. `?keys=25:b,25:Enter` presses keys before the
 // message at that index, for screens a message alone never opens, such as an artist's page. Never in a build.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { Shelf } from "./lib/protocol";
 
 const q = new URLSearchParams(location.search);
 const session = await fetch(`/@fs${q.get("file")}`).then((r) => r.json());
@@ -89,6 +90,10 @@ mockIPC(
         return [["m4a", "m4a"], ["opus", "opus"], ["mp3", "mp3"], ["flac", "flac"], ["vorbis", "ogg"], ["alac", "m4a"]];
       case "players":
         return [["cliamp", "cliamp"], ["system", "your default player"], ["kurodeck", "Kurodeck"]];
+      case "attention":
+        return (a.library as Shelf[])
+          .map((s, at) => ({ at, unconfirmed: s.unconfirmed ?? 0, missing: s.missing, departed: s.departed ?? 0 }))
+          .filter((r) => r.unconfirmed + r.missing + r.departed > 0);
       case "release_rows":
         return (a.rows as { kind: string }[]).map((r, i) => (a.allKinds || ["album", "ep"].includes(r.kind) ? i : -1)).filter((i) => i >= 0);
       // Core's cycles and labels, for the library's kind and sort groups.

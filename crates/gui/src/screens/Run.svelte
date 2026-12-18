@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Back from "./Back.svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { press } from "../lib/keys";
@@ -66,7 +65,6 @@
 
 <section class="view walled">
   <div class="look">
-    <Back />
     {#if album && shelf}
       <header class="masthead album">
         <span class="sleeve"><Art {shelf} /></span>

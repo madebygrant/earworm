@@ -22,6 +22,8 @@ export const ui = $state({
   mode: "tiles" as "tiles" | "list",
   logs: false,
   logsTall: false,
+  /** The details drawer, opened by ⌘I, the header's ⓘ or a right-click. */
+  details: false,
   /** The quit question, raised by `q` while something is running. */
   quitting: false,
   filter: "",

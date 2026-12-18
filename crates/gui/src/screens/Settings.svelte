@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Back from "./Back.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import type { SettingRow } from "../lib/protocol";
@@ -38,7 +37,6 @@
 
 <section class="view walled">
   <div class="look">
-    <Back />
     <div class="settings">
       <nav aria-label="Settings sections">
         {#each groups as g (g.group)}
