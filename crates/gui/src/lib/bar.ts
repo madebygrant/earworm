@@ -50,7 +50,9 @@ function screenKeys(m: State): [string, string][] {
   // While it runs the screen is for watching: the cursor can follow it, and fixing waits for the end.
   const f: [string, string] = ["f", m.follow ? "stop following" : "follow"];
   if (running()) return [f, ["/", "filter"], ["v", m.review ? "all" : "worth a look"]];
-  const keys: [string, string][] = [["w", "tiles/list"], ["e", "edit"], ["r", "retry"]];
+  // An album is always a tracklist, so it has no tiles to switch to.
+  const album = m.library.find((s) => s.path === m.folder)?.kind === "Album";
+  const keys: [string, string][] = [...(album ? [] : [["w", "tiles/list"] as [string, string]]), ["e", "edit"], ["r", "retry"]];
   if (working()) keys.unshift(f);
   if (m.undoable) keys.push(["u", `undo ${m.undoable}`]);
   return keys;

@@ -39,6 +39,9 @@
     "Toggle",
     "Format",
     {
+      "FormatTo": "flac"
+    },
+    {
       "Switch": [
         "cover",
         false

@@ -1340,7 +1340,7 @@ impl App {
 
     /// Positions in `artists.rows` the query keeps, in order.
     pub fn artist_rows(&self) -> Vec<usize> {
-        view::artist_rows(&self.artists.rows, &self.artists.query)
+        view::artist_rows(&self.artists.rows, &self.artists.query, false)
     }
 
     /// Filtered out means not selected, as on the track list.

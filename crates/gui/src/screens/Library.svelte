@@ -7,7 +7,7 @@
   import { app } from "../lib/store.svelte";
   import { findTracks, screens } from "../lib/screens.svelte";
   import { askThumbs, send, ui, working } from "../lib/ui.svelte";
-  import { ago, kindIcon, kindWord, shelfArt } from "../lib/wall";
+  import { ago, badge, kindWord, shelfArt } from "../lib/wall";
   import Art from "./Art.svelte";
   import Icon from "./Icon.svelte";
   import Lit from "./Lit.svelte";
@@ -78,6 +78,14 @@
     app.model = { ...app.model, shelf: s.path };
   }
 
+  // Title over artist, as a record sleeve reads; a row with no artist says how big it is instead.
+  const title = (s: Shelf) => s.title || s.name;
+  const under = (s: Shelf) => s.artist ?? sub(s);
+  // Starred artists' releases not yet seen, named by who put them out.
+  const fresh = $derived(m.newReleases);
+  const freshBy = $derived([...new Set(fresh.map(([artist]) => artist))]);
+  const freshSaid = $derived(freshBy.length <= 2 ? freshBy.join(" and ") : `${freshBy.slice(0, 2).join(", ")} and ${freshBy.length - 2} more`);
+
   function sub(s: Shelf): string {
     const n = `${s.tracks} ${s.tracks === 1 ? "track" : "tracks"}`;
     return s.kind === "Custom" || s.synced === null ? n : `${n} · ${ago(s.synced)}`;
@@ -89,6 +97,13 @@
 
 <section class="view walled">
   <div class="look">
+    {#if fresh.length && !ui.filter}
+      <button class="banner" disabled={busy} onclick={() => press("b")}>
+        <i aria-hidden="true"></i>
+        <span><b>{fresh.length} new {fresh.length === 1 ? "release" : "releases"}</b> <span class="muted">from {freshSaid}, {freshBy.length === 1 ? "an artist" : "artists"} you star</span></span>
+        <span class="go">See them →</span>
+      </button>
+    {/if}
     {#if m.library.length}
       <div class="toolbar">
         <h1>Library</h1>
@@ -118,13 +133,14 @@
     {/if}
     {#if rows.length}
       <Wall at={m.shelf ?? ""} list={ui.mode === "list"}>
-        {#snippet head()}<tr><th></th><th>folder</th><th>kind</th><th>tracks</th><th>synced</th></tr>{/snippet}
+        {#snippet head()}<tr><th></th><th>title</th><th>artist</th><th>kind</th><th>tracks</th><th>synced</th></tr>{/snippet}
         {#each rows as s (s.path)}
           {#if ui.mode === "list"}
             <tr class:cur={s.path === m.shelf} data-k={s.path} use:watch={s.path} onclick={() => select(s)} ondblclick={() => press("Enter")}>
               <td><span class="sleeve" class:empty={bare(s)}><Art shelf={s} /></span></td>
-              <td><span class="t">{s.name}</span></td>
-              <td class="a" title={kindWord(s)}><Icon name={kindIcon(s)} /></td>
+              <td><span class="t">{title(s)}</span></td>
+              <td class="a">{s.artist ?? ""}</td>
+              <td class="a">{kindWord(s)}</td>
               <td>{s.tracks}{#if missing(s)} <span class="warn">{missing(s)} missing</span>{/if}</td>
               <td class="a">{s.kind === "Custom" ? "" : ago(s.synced)}</td>
             </tr>
@@ -132,9 +148,8 @@
             <div class="s" class:empty={bare(s)} class:cur={s.path === m.shelf} data-k={s.path} use:watch={s.path} role="button" tabindex="-1"
               onclick={() => select(s)} ondblclick={() => press("Enter")} onkeydown={() => {}}>
               <Art shelf={s} />
-              {#if missing(s)}<span class="st warn">{missing(s)} missing</span>{/if}
-              <span class="kind" title={kindWord(s)}><Icon name={kindIcon(s)} /></span>
-              <div class="cap">{s.name}<small>{sub(s)}</small></div>
+              {#if badge(s)}{@const [said, tone] = badge(s)!}<span class="st {tone}">{said}</span>{/if}
+              <div class="cap">{title(s)}<small>{under(s)}</small></div>
             </div>
           {/if}
         {/each}

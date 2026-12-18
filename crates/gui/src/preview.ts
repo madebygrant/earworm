@@ -77,7 +77,18 @@ mockIPC(
       case "pick_changes":
         return [a.marks, []];
       case "artist_rows":
-        return (a.rows as unknown[]).map((_, i) => i);
+        return (a.rows as { starred: boolean }[]).map((r, i) => (!a.starred || r.starred ? i : -1)).filter((i) => i >= 0);
+      case "artist_at":
+        return (a.rows as { name: string }[]).findIndex((r) => r.name.toLowerCase() === String(a.name).toLowerCase());
+      case "release_split": {
+        const rows = a.rows as { kind: string; have: number }[];
+        const shows = (r: { kind: string }) => a.allKinds || ["album", "ep"].includes(r.kind);
+        return [rows.flatMap((r, i) => (r.have > 0 ? [i] : [])), rows.flatMap((r, i) => (r.have === 0 && shows(r) ? [i] : []))];
+      }
+      case "formats":
+        return [["m4a", "m4a"], ["opus", "opus"], ["mp3", "mp3"], ["flac", "flac"], ["vorbis", "ogg"], ["alac", "m4a"]];
+      case "players":
+        return [["cliamp", "cliamp"], ["system", "your default player"]];
       case "release_rows":
         return (a.rows as { kind: string }[]).map((r, i) => (a.allKinds || ["album", "ep"].includes(r.kind) ? i : -1)).filter((i) => i >= 0);
       // Core's cycles and labels, for the library's kind and sort groups.

@@ -3341,7 +3341,19 @@ fn set_format(cfg: &mut Config, tx: &Sender<Msg>, asker: &Asker) -> Result<()> {
     let Some(choice) = asker.choose_noted("Format for new downloads", note, options) else {
         return Ok(());
     };
-    let picked = config::FORMATS[choice].0;
+    keep_format(cfg, tx, asker, config::FORMATS[choice].0)
+}
+
+// A format named rather than picked from the menu: the desktop's settings show every format at once.
+fn set_format_to(cfg: &mut Config, tx: &Sender<Msg>, asker: &Asker, name: &str) -> Result<()> {
+    let Some((picked, _, _)) = config::FORMATS.iter().find(|(known, _, _)| *known == name) else {
+        let _ = tx.send(Msg::Flash(format!("{name} is not a format earworm knows")));
+        return Ok(());
+    };
+    keep_format(cfg, tx, asker, picked)
+}
+
+fn keep_format(cfg: &mut Config, tx: &Sender<Msg>, asker: &Asker, picked: &'static str) -> Result<()> {
     let settle = |cfg: &mut Config| {
         cfg.format = picked.to_string();
         // Or the help overlay keeps reporting the format the run began with.
@@ -3588,6 +3600,10 @@ fn serve(
             }
             Cmd::Format => {
                 report(tx, set_format(cfg, tx, &asker));
+                None
+            }
+            Cmd::FormatTo(name) => {
+                report(tx, set_format_to(cfg, tx, &asker, &name));
                 None
             }
             Cmd::Switch(key, on) => {
@@ -9685,6 +9701,29 @@ mod format_tests {
             picked.iter().any(|m| matches!(m, Msg::Settings { text, .. } if text.contains("format mp3"))),
             "the help overlay still reports the old format"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_named_format_is_written_without_the_menu_and_an_unknown_one_is_refused() {
+        let dir = scratch("format-to");
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "dir = \"/tmp/music\"\n").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut cfg = super::tests::config(true);
+        cfg.config_file = Some(path.clone());
+        // With conversion on there is no follow-up question, so any question asked here is the format menu.
+        cfg.convert = true;
+        let asker = Asker { tx: tx.clone(), enabled: true };
+
+        set_format_to(&mut cfg, &tx, &asker, "flac").unwrap();
+        assert_eq!(cfg.format, "flac");
+        assert!(std::fs::read_to_string(&path).unwrap().contains("format = \"flac\""));
+        assert!(!rx.try_iter().any(|m| matches!(m, Msg::Ask { .. })), "a named format asked which format");
+
+        set_format_to(&mut cfg, &tx, &asker, "wav").unwrap();
+        assert_eq!(cfg.format, "flac");
+        assert!(rx.try_iter().any(|m| matches!(&m, Msg::Flash(t) if t.contains("wav"))));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

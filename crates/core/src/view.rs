@@ -191,9 +191,10 @@ pub fn artist_keeps(query: &str, row: &ArtistRow) -> bool {
 }
 
 /// Positions in `rows` the artist query keeps, in order.
-pub fn artist_rows(rows: &[ArtistRow], query: &str) -> Vec<usize> {
+// `starred` is the desktop's Everyone/Starred choice; the terminal sorts the starred first instead.
+pub fn artist_rows(rows: &[ArtistRow], query: &str, starred: bool) -> Vec<usize> {
     let key = crate::artists::key(query);
-    (0..rows.len()).filter(|at| keeps_artist(&key, &rows[*at])).collect()
+    (0..rows.len()).filter(|at| (!starred || rows[*at].starred) && keeps_artist(&key, &rows[*at])).collect()
 }
 
 fn keeps_artist(key: &str, row: &ArtistRow) -> bool {
@@ -538,10 +539,19 @@ mod tests {
     fn an_artist_query_merges_spellings_like_the_rows_do() {
         let row = |name: &str| ArtistRow { name: name.into(), tracks: 1, albums: 1, starred: false, folders: Vec::new() };
         let rows = vec![row("Björk"), row("Can"), row("Neu!")];
-        assert_eq!(artist_rows(&rows, "bjork"), vec![0]);
-        assert_eq!(artist_rows(&rows, ""), vec![0, 1, 2]);
+        assert_eq!(artist_rows(&rows, "bjork", false), vec![0]);
+        assert_eq!(artist_rows(&rows, "", false), vec![0, 1, 2]);
         assert!(artist_keeps("BJÖRK", &rows[0]));
         assert!(!artist_keeps("zzz", &rows[1]));
+    }
+
+    #[test]
+    fn starred_only_keeps_the_starred_artists_that_match_the_query() {
+        let row = |name: &str, starred: bool| ArtistRow { name: name.into(), tracks: 1, albums: 1, starred, folders: Vec::new() };
+        let rows = vec![row("Can", true), row("Neu!", false), row("Cluster", true)];
+        assert_eq!(artist_rows(&rows, "", true), vec![0, 2]);
+        assert_eq!(artist_rows(&rows, "clu", true), vec![2]);
+        assert_eq!(artist_rows(&rows, "neu", true), Vec::<usize>::new());
     }
 
     #[test]

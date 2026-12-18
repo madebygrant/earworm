@@ -15,6 +15,7 @@ export type Cmd =
   | { Play: string }
   | "Toggle"
   | "Format"
+  | { FormatTo: string }
   | { Switch: [string, boolean] }
   | { Icons: string }
   | { Player: "cliamp" | "system" }

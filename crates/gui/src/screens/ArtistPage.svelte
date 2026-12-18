@@ -1,26 +1,44 @@
 <script lang="ts">
   import Back from "./Back.svelte";
   import { press } from "../lib/keys";
-  import { pageSection, relatedRows, screens, topRows, type Section } from "../lib/screens.svelte";
+  import type { AlbumRow } from "../lib/protocol";
+  import { complete, pageSection, relatedRows, screens, topRows, type Section } from "../lib/screens.svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import { app } from "../lib/store.svelte";
-  import { ui } from "../lib/ui.svelte";
-  import Icon from "./Icon.svelte";
-  import Wall from "./Wall.svelte";
 
-  // One artist's page: releases, top tracks and related artists under Tab. The mark is a glyph and a word,
-  // so it reads without colour. Locked, nothing here offers a download or says one could be had.
+  // One artist's page: a header with their photo, then releases, top tracks and related artists under text tabs.
+  // Held releases come first whatever their kind. Locked, nothing here offers a download or says one could be had.
   const m = $derived(app.model);
   const page = $derived(m.page);
   const releases = $derived(screens.releaseRows.map((at) => page.rows[at]).filter(Boolean));
+  const held = $derived(releases.slice(0, screens.heldCount));
+  const more = $derived(releases.slice(screens.heldCount));
   const hidden = $derived(page.rows.length - screens.releaseRows.length);
   const TABS: [Section, string][] = [["Releases", "Releases"], ["Top", "Top tracks"], ["Related", "Related artists"]];
+  // Core's match, as `*` and `o` use, so a page opened as "Bjork" finds the library's "Björk".
+  let rowAt = $state<number | null>(null);
+  const artistRows = $derived(m.artists.rows);
+  $effect(() => {
+    const [rows, name] = [artistRows, page.name];
+    void invoke<number | null>("artist_at", { rows, name }).then((at) => {
+      if (name === app.model.page.name) rowAt = at;
+    });
+  });
+  const row = $derived(rowAt === null ? undefined : artistRows[rowAt]);
+  const photo = $derived(m.pictures[page.name]);
+  const owned = $derived(held.filter(complete).length);
+  const summary = $derived(row ? [
+    `${row.tracks} ${row.tracks === 1 ? "track" : "tracks"} in your library`,
+    owned ? `${owned} ${owned === 1 ? "album" : "albums"} owned` : "",
+    held.length - owned ? `${held.length - owned} started` : "",
+  ].filter(Boolean).join(" · ") : "");
 
-  function mark(have: number, of: number | null): [string, string] {
-    if (have === 0) return ["○ missing", "var(--muted)"];
-    if (of === null) return [`● ${have} here`, "var(--accent)"];
-    return have < of ? [`◐ ${have} of ${of}`, "var(--unsure)"] : ["● owned", "var(--accent)"];
+  function standing(r: AlbumRow): [string, string] {
+    if (r.have === 0) return ["Not here", "muted"];
+    if (r.of === null) return [`${r.have} here`, "good"];
+    return complete(r) ? ["Owned", "good"] : [`${r.have} of ${r.of} tracks`, "warn"];
   }
-  const at = $derived(screens.section === "Releases" ? `r${screens.release}` : screens.section === "Top" ? `t${screens.topAt}` : `x${screens.relatedAt}`);
+  const pct = (r: AlbumRow) => (r.of ? Math.min(100, Math.round((100 * r.have) / r.of)) : 100);
   const waiting = (list: typeof page.top | typeof page.related, asking: string, empty: string) =>
     list === null ? asking : "Err" in list ? list.Err : list.Ok.length ? null : empty;
   const said = $derived(
@@ -32,75 +50,105 @@
       : screens.section === "Top" ? waiting(page.top, `Asking Deezer for ${page.name}'s top tracks.`, "Deezer lists no top tracks.")
       : waiting(page.related, `Asking Deezer who is like ${page.name}.`, "Deezer lists nobody related."),
   );
-  const tiles = $derived(screens.section === "Releases" && ui.mode === "tiles");
+  const missingTop = $derived(topRows().filter((t) => !t.have).length);
+
+  // The item under the cursor stays in view as the keys walk the page.
+  let list = $state<HTMLElement>();
+  const at = $derived(screens.section === "Releases" ? `r${screens.release}` : screens.section === "Top" ? `t${screens.topAt}` : `x${screens.relatedAt}`);
+  $effect(() => {
+    void at;
+    list?.querySelector(`[data-k="${at}"]`)?.scrollIntoView({ block: "nearest" });
+  });
+  const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? "?";
 </script>
 
 <section class="view walled">
   <div class="look">
     <Back />
-    <div class="toolbar">
-      <div class="seg" role="group" aria-label="List">
+    <div class="scroll page" bind:this={list}>
+      <header class="masthead">
+        <span class="photo">{#if photo}<img src={photo} alt="" />{:else}{initial(page.name)}{/if}</span>
+        <div class="words">
+          <span class="kicker">Artist</span>
+          <h1>{page.name}</h1>
+          {#if row}<span class="muted">{summary}</span>{/if}
+        </div>
+        <div class="acts">
+          <button class="pill" class:on={row?.starred} aria-pressed={!!row?.starred} disabled={m.busy} onclick={() => press("*")}>{row?.starred ? "★ Starred" : "☆ Star"}</button>
+          {#if row}<button class="pill" disabled={m.busy} onclick={() => press("o")}>Show in library</button>{/if}
+        </div>
+      </header>
+
+      <div class="tabs" role="tablist" aria-label="Artist">
         {#each TABS as [section, title] (section)}
-          <button class:on={screens.section === section} aria-pressed={screens.section === section} onclick={() => pageSection(section)}>{title}</button>
+          <button role="tab" aria-selected={screens.section === section} class:on={screens.section === section} onclick={() => pageSection(section)}>{title}</button>
         {/each}
+        {#if m.searching}<span class="live">searching YouTube Music</span>{/if}
       </div>
+
+      {#if said}<p class="none">{said}</p>{/if}
+
       {#if screens.section === "Releases"}
-        {#if hidden || screens.allKinds}
-          <span class="label">Show</span>
-          <div class="seg" role="group" aria-label="Show">
-            <button class:on={!screens.allKinds} aria-pressed={!screens.allKinds} onclick={() => screens.allKinds && press("a")}>Albums and EPs</button>
-            <button class:on={screens.allKinds} aria-pressed={screens.allKinds} onclick={() => !screens.allKinds && press("a")}>Everything</button>
+        {#if held.length}
+          <h2>In your library</h2>
+          <div class="sleeves">
+            {#each held as r (r.id)}
+              {@const [word, tone] = standing(r)}
+              <button class="rel" class:cur={r.id === screens.release} data-k="r{r.id}" onclick={() => (screens.release = r.id)}>
+                <span class="cover">{#if r.cover}<img src={r.cover} alt="" />{/if}</span>
+                <b>{r.title}</b>
+                <span class="bar"><i class={tone} style:width="{pct(r)}%"></i></span>
+                <small class={tone}>{word}</small>
+              </button>
+            {/each}
           </div>
         {/if}
-        <span class="fill"></span>
-        <div class="seg3" role="group" aria-label="view">
-          <button class:on={ui.mode === "tiles"} title="tiles" aria-pressed={ui.mode === "tiles"} onclick={() => (ui.mode = "tiles")}><Icon name="library" /></button>
-          <button class:on={ui.mode === "list"} title="list" aria-pressed={ui.mode === "list"} onclick={() => (ui.mode = "list")}><Icon name="list" /></button>
-        </div>
-      {/if}
-      {#if m.searching}<span class="live">searching YouTube Music</span>{/if}
-    </div>
-    {#if said}<p class="none">{said}</p>{/if}
-    <Wall {at} list={!tiles}>
-      {#snippet head()}
-        {#if screens.section === "Releases"}<tr><th></th><th>release</th><th>year</th><th>kind</th></tr>
-        {:else if screens.section === "Top"}<tr><th>#</th><th></th><th>track</th><th>album</th></tr>
-        {:else}<tr><th>artist</th><th>here</th><th>fans</th></tr>{/if}
-      {/snippet}
-      {#if screens.section === "Releases"}
-        {#each releases as r (r.id)}
-          {@const [word, color] = mark(r.have, r.of)}
-          {#if tiles}
-            <div class="s empty" class:unheld={r.have === 0} class:cur={r.id === screens.release} data-k="r{r.id}" role="button" tabindex="-1"
-              onclick={() => (screens.release = r.id)} onkeydown={() => {}}>
-              <span style:color>{word.slice(0, 1)}</span>
-              <span class="st" style:color>{word.slice(2)}</span>
-              {#if r.new}<span class="kind fresh">new</span>{/if}
-              <div class="cap">{r.title}<small>{r.year ?? ""} {r.kind}</small></div>
+        {#if more.length || hidden || screens.allKinds}
+          <div class="head">
+            <h2>{held.length ? `More from ${page.name}` : "Releases"} <span class="muted">· {more.length}</span></h2>
+            <div class="seg" role="group" aria-label="Show">
+              <button class:on={!screens.allKinds} aria-pressed={!screens.allKinds} onclick={() => screens.allKinds && press("a")}>Albums and EPs</button>
+              <button class:on={screens.allKinds} aria-pressed={screens.allKinds} onclick={() => !screens.allKinds && press("a")}>Everything</button>
             </div>
-          {:else}
-            <tr class:cur={r.id === screens.release} data-k="r{r.id}" onclick={() => (screens.release = r.id)}>
-              <td class="status" style:color>{word}</td>
-              <td><span class="t">{r.title}</span>{#if r.new} <span class="live">new</span>{/if}</td>
-              <td class="a">{r.year ?? ""}</td><td class="src">{r.kind}</td>
-            </tr>
-          {/if}
-        {/each}
+          </div>
+          <div class="sleeves">
+            {#each more as r (r.id)}
+              <button class="rel" class:cur={r.id === screens.release} data-k="r{r.id}" onclick={() => (screens.release = r.id)}>
+                <span class="cover">{#if r.cover}<img src={r.cover} alt="" />{/if}{#if r.new}<span class="chip">New</span>{/if}</span>
+                <b>{r.title}</b>
+                <small class="muted">{[r.year, r.kind].filter(Boolean).join(" · ")}</small>
+              </button>
+            {/each}
+          </div>
+        {/if}
       {:else if screens.section === "Top"}
-        {#each topRows() as t, i (i)}
-          <tr class:cur={i === screens.topAt} data-k="t{i}" onclick={() => (screens.topAt = i)}>
-            <td class="a">{i + 1}</td><td class="status" style:color={t.have ? "var(--accent)" : "var(--muted)"}>{t.have ? "● here" : "○ missing"}</td>
-            <td class="t">{t.title}</td><td class="a">{t.album}</td>
-          </tr>
-        {/each}
+        {#if topRows().length}
+          <div class="head">
+            <span class="muted">Their {topRows().length} most played on Deezer. You have {topRows().length - missingTop}.</span>
+            {#if app.music && missingTop && !m.busy}<button class="go" onclick={() => press("Enter")}>Get the {missingTop} missing</button>{/if}
+          </div>
+          <ol class="top">
+            {#each topRows() as t, i (i)}
+              <li class:cur={i === screens.topAt} data-k="t{i}" role="presentation" onclick={() => (screens.topAt = i)}>
+                <span class="muted">{i + 1}</span><b>{t.title}</b><span class="muted">{t.album}</span>
+                <span class={t.have ? "good" : "muted"}>{t.have ? "✓ In library" : "Not here"}</span>
+              </li>
+            {/each}
+          </ol>
+        {/if}
       {:else}
         <!-- By position: Deezer can list two acts under one name. -->
-        {#each relatedRows() as r, i (i)}
-          <tr class:cur={i === screens.relatedAt} data-k="x{i}" onclick={() => (screens.relatedAt = i)} ondblclick={() => !m.busy && press("Enter")}>
-            <td class="t">{r.name}</td><td class="a">{r.tracks ? `${r.tracks} tracks` : ""}</td><td class="src">{r.fans.toLocaleString()}</td>
-          </tr>
-        {/each}
+        <div class="people">
+          {#each relatedRows() as r, i (i)}
+            <div class="person" class:cur={i === screens.relatedAt} data-k="x{i}" role="button" tabindex="-1"
+              onclick={() => (screens.relatedAt = i)} ondblclick={() => !m.busy && press("Enter")} onkeydown={() => {}}>
+              <span class="photo">{#if r.picture}<img src={r.picture} alt="" />{:else}{initial(r.name)}{/if}</span>
+              <b>{r.name}</b>
+              <small class="muted">{r.tracks ? `${r.tracks} ${r.tracks === 1 ? "track" : "tracks"} here` : "Not in your library"}</small>
+            </div>
+          {/each}
+        </div>
       {/if}
-    </Wall>
+    </div>
   </div>
 </section>

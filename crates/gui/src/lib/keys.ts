@@ -215,13 +215,13 @@ function pageKey(e: KeyboardEvent) {
   if (k === "Escape") return app.model.searching ? void sc.stopSearch() : sc.leavePage();
   if (k === "l") return void (ui.logs = !ui.logs);
   if (k === "Tab") return e.preventDefault(), sc.pageSection();
-  if (k === "w") return void (ui.mode = ui.mode === "tiles" ? "list" : "tiles");
   if (k === "a" && screens.section === "Releases") {
     screens.allKinds = !screens.allKinds;
     return;
   }
   if (app.model.busy || app.model.prompt) return;
   if (k === "o") void sc.artistFolders();
+  else if (k === "*") void send({ Star: app.model.page.name });
   else if (k === "Enter") sc.pageEnter();
 }
 
@@ -249,7 +249,7 @@ function playlistKey(e: KeyboardEvent) {
 
 function settingsKey(e: KeyboardEvent) {
   const k = e.key;
-  const rows = app.model.settings.rows.length;
+  const rows = sc.settingRows().length;
   if (help(e)) return;
   if (k === "q" || (e.ctrlKey && k === "c")) return askQuit();
   if (k === "Escape" || k === ",") return e.preventDefault(), sc.leaveSettings();
@@ -302,9 +302,11 @@ function order(): number[] {
 }
 
 // How many tiles a row of the wall on screen holds, read off the grid the browser laid out; 1 for a table.
+// The grid the cursor is in: a `Wall`'s, or one a screen draws itself (the artists' cards, an artist's sleeves).
 function columns(): number {
-  const grid = shown.el?.querySelector(":scope > .wall");
-  return grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
+  const grid = shown.el?.querySelector(":scope > .wall") ?? document.querySelector(".view .cur")?.parentElement;
+  const style = grid ? getComputedStyle(grid) : null;
+  return style?.display === "grid" ? style.gridTemplateColumns.split(" ").length : 1;
 }
 
 // A key that moves the cursor ends following, or the next progress message drags it straight back. Said
@@ -435,7 +437,8 @@ async function trackKey(e: KeyboardEvent) {
   else if (k === "l") ui.logs = !ui.logs;
   else if (k === "L" && ui.logs) ui.logsTall = !ui.logsTall;
   else if ((k === "J" || k === "K") && ui.logs) document.querySelector(".log")?.scrollBy({ top: k === "J" ? 48 : -48 });
-  else if (k === "w") ui.mode = ui.mode === "tiles" ? "list" : "tiles";
+  // An album is always a tracklist; flipping the shared mode there would only change the library's.
+  else if (k === "w" && m.library.find((s) => s.path === m.folder)?.kind !== "Album") ui.mode = ui.mode === "tiles" ? "list" : "tiles";
   else if (k === "M") {
     const got = t ? await take({ ArtistOf: t.index }) : null;
     if (got === null) say("no artist on this track yet");

@@ -473,6 +473,8 @@ pub enum Cmd {
     Toggle,
     /// Choose the audio format new downloads arrive in, and remember it.
     Format,
+    /// Set the format to one of `config::FORMATS` by name, with no menu.
+    FormatTo(String),
     /// Turn one of `config::SWITCHES` on or off, and remember it.
     Switch(String, bool),
     Icons(crate::icons::Icons),
@@ -1328,6 +1330,7 @@ pub mod test_support {
             Cmd::Play(p()),
             Cmd::Toggle,
             Cmd::Format,
+            Cmd::FormatTo("flac".into()),
             Cmd::Switch("cover".into(), false),
             Cmd::Icons(crate::icons::Icons::Symbols),
             Cmd::Undo,
