@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Back from "./Back.svelte";
   import { press } from "../lib/keys";
   import { screens } from "../lib/screens.svelte";
   import { app } from "../lib/store.svelte";
@@ -13,6 +14,7 @@
 
 <section class="view walled">
   <div class="look">
+    <Back />
     <div class="toolbar">
       <FilterBox placeholder="filter artists" bind:value={screens.artistQuery} typing={screens.artistTyping} count={screens.artistQuery ? `${rows.length} of ${m.artists.rows.length}` : ""} />
     </div>

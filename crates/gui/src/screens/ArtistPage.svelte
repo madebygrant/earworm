@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { IconName } from "../lib/icons";
+  import Back from "./Back.svelte";
   import { press } from "../lib/keys";
   import { pageSection, relatedRows, screens, topRows, type Section } from "../lib/screens.svelte";
   import { app } from "../lib/store.svelte";
@@ -13,7 +13,7 @@
   const page = $derived(m.page);
   const releases = $derived(screens.releaseRows.map((at) => page.rows[at]).filter(Boolean));
   const hidden = $derived(page.rows.length - screens.releaseRows.length);
-  const TABS: [Section, IconName, string][] = [["Releases", "album", "releases"], ["Top", "tracks", "top tracks"], ["Related", "artists", "related artists"]];
+  const TABS: [Section, string][] = [["Releases", "Releases"], ["Top", "Top tracks"], ["Related", "Related artists"]];
 
   function mark(have: number, of: number | null): [string, string] {
     if (have === 0) return ["○ missing", "var(--muted)"];
@@ -37,19 +37,22 @@
 
 <section class="view walled">
   <div class="look">
+    <Back />
     <div class="toolbar">
-      <div class="seg3" role="group" aria-label="list">
-        {#each TABS as [section, icon, title] (section)}
-          <button class:on={screens.section === section} {title} aria-pressed={screens.section === section} onclick={() => pageSection(section)}><Icon name={icon} /></button>
+      <div class="seg" role="group" aria-label="List">
+        {#each TABS as [section, title] (section)}
+          <button class:on={screens.section === section} aria-pressed={screens.section === section} onclick={() => pageSection(section)}>{title}</button>
         {/each}
       </div>
       {#if screens.section === "Releases"}
         {#if hidden || screens.allKinds}
-          <div class="seg3" role="group" aria-label="kinds">
-            <button class:on={!screens.allKinds} title="albums and EPs" aria-pressed={!screens.allKinds} onclick={() => screens.allKinds && press("a")}><Icon name="album" /></button>
-            <button class:on={screens.allKinds} title="every release" aria-pressed={screens.allKinds} onclick={() => !screens.allKinds && press("a")}><Icon name="all" /></button>
+          <span class="label">Show</span>
+          <div class="seg" role="group" aria-label="Show">
+            <button class:on={!screens.allKinds} aria-pressed={!screens.allKinds} onclick={() => screens.allKinds && press("a")}>Albums and EPs</button>
+            <button class:on={screens.allKinds} aria-pressed={screens.allKinds} onclick={() => !screens.allKinds && press("a")}>Everything</button>
           </div>
         {/if}
+        <span class="fill"></span>
         <div class="seg3" role="group" aria-label="view">
           <button class:on={ui.mode === "tiles"} title="tiles" aria-pressed={ui.mode === "tiles"} onclick={() => (ui.mode = "tiles")}><Icon name="library" /></button>
           <button class:on={ui.mode === "list"} title="list" aria-pressed={ui.mode === "list"} onclick={() => (ui.mode = "list")}><Icon name="list" /></button>
@@ -93,7 +96,7 @@
       {:else}
         <!-- By position: Deezer can list two acts under one name. -->
         {#each relatedRows() as r, i (i)}
-          <tr class:cur={i === screens.relatedAt} data-k="x{i}" onclick={() => (screens.relatedAt = i)}>
+          <tr class:cur={i === screens.relatedAt} data-k="x{i}" onclick={() => (screens.relatedAt = i)} ondblclick={() => !m.busy && press("Enter")}>
             <td class="t">{r.name}</td><td class="a">{r.tracks ? `${r.tracks} tracks` : ""}</td><td class="src">{r.fans.toLocaleString()}</td>
           </tr>
         {/each}

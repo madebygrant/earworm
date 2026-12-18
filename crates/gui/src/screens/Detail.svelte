@@ -201,5 +201,6 @@
 {:else if top}
   <Sheet {press} title={top.title} why={`${top.have ? "Already in the library." : "Not in the library."}${top.album ? ` From ${top.album}.` : ""}`} />
 {:else if related}
-  <Sheet {press} title={related.name} why={`${related.fans.toLocaleString()} fans on Deezer.${related.tracks ? ` ${related.tracks} of their tracks are here.` : ""} Enter opens their page.`} />
+  <Sheet {press} title={related.name} why={`${related.fans.toLocaleString()} fans on Deezer.${related.tracks ? ` ${related.tracks} of their tracks are here.` : ""}`}
+    acts={m.busy ? [] : [{ key: "Enter", icon: "open", word: "Their page" }]} />
 {/if}

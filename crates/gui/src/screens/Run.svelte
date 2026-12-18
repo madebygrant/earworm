@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Back from "./Back.svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { press } from "../lib/keys";
@@ -52,6 +53,7 @@
 
 <section class="view walled">
   <div class="look">
+    <Back />
     <div class="toolbar">
       <div class="seg3" role="group" aria-label="review">
         <button class:on={!m.review} title="all" aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}><Icon name="all" /></button>

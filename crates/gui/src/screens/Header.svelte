@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { back as backOf, free as isFree, goLibrary } from "../lib/back";
   import type { IconName } from "../lib/icons";
   import { press } from "../lib/keys";
   import { settledCount } from "../lib/reducer";
   import { leaveSettings, openQueue, screens } from "../lib/screens.svelte";
-  import { app, walkTheme } from "../lib/store.svelte";
+  import { app } from "../lib/store.svelte";
   import { running, send, ui, working } from "../lib/ui.svelte";
   import Icon from "./Icon.svelte";
 
@@ -18,8 +19,9 @@
   });
 
   const m = $derived(app.model);
+  // What is open, never what is selected: the library's cursor is the sheet's business.
   const open = $derived(
-    m.view === "Library" ? (m.library.find((s) => s.path === m.shelf)?.name ?? "")
+    m.view === "Library" ? ""
     : m.view === "Playlist" ? m.custom.name
     : m.view === "Pick" ? screens.pick.name
     : m.view === "Artist" ? m.page.name
@@ -36,14 +38,14 @@
   // Each pill presses the key that screen answers, so a click is never something the keyboard cannot do.
   // The run's chip opens its folder, as Enter on that folder in the library does.
   // A question, a focused box or the pick gate has the keys, and Esc there means something else entirely.
-  const free = $derived(!m.prompt && !ui.typing && !screens.artistTyping && m.picking === null);
+  const free = $derived(isFree());
   // Settings sits over another screen, so a pill there is judged from that screen and leaves settings first.
   const at = $derived(m.view === "Settings" ? screens.settingsBack : m.view);
   const library = $derived(free && at === "Library");
   const narrowed = $derived(!!(ui.only || ui.filter || ui.byArtist));
   // Only where Esc lands on the library: on a run it first clears a filter or marks, and is refused while working.
   const toLibrary = $derived(
-    free && (["Found", "Artists", "Playlist"].includes(at) || (at === "Library" && (narrowed || m.view === "Settings"))
+    free && (["Found", "Artists", "Playlist"].includes(at) || (at === "Artist" && !m.searching) || (at === "Library" && (narrowed || m.view === "Settings"))
       || (at === "Tracks" && !ui.filter && !m.review && !m.marked.length && !working() && m.library.length > 0)),
   );
   const out = (go: () => void) => () => {
@@ -52,7 +54,17 @@
     if (go === toLib && app.model.view === "Library" && !narrowed) return;
     go();
   };
-  const toLib = () => press("Escape");
+  // On the library the pill's Esc clears the narrowing; from anywhere else it goes straight there, since Esc
+  // could stop on the way, at an artists query or the search a folder was opened from.
+  const toLib = async () => (app.model.view === "Library" ? press("Escape") : goLibrary());
+  // The header's search and Add playlist are the library's `/` and `n`, from wherever the library can be reached.
+  const reach = $derived(library || toLibrary);
+  async function viaLibrary(then: () => void) {
+    if (app.model.view === "Settings") leaveSettings();
+    if (app.model.view !== "Library") await toLib();
+    if (app.model.view === "Library") then();
+  }
+  const back = $derived(backOf());
 
   // The last download, as a chip rather than a pill: a run is started by syncing a link, never gone to,
   // so the chip appears once there is one and leads back to its folder from anywhere else.
@@ -81,10 +93,10 @@
     { name: "Library", icon: "library", on: m.view === "Found" || (m.view === "Library" && ui.only !== "Custom") || (m.view === "Tracks" && m.tracks.length > 0 && !runOn), go: toLibrary ? out(toLib) : null },
     { name: "Artists", icon: "artists", on: m.view === "Artists" || m.view === "Artist", go: library ? out(() => press("b")) : null },
     { name: "Playlists", icon: "playlists", on: m.view === "Playlist" || m.view === "Pick" || (m.view === "Library" && ui.only === "Custom"), go: library ? out(showCustom) : null },
-    { name: "Settings", icon: "settings", on: m.view === "Settings", go: free && m.view !== "Pick" ? () => press(",") : null },
   ]);
+  const settingsGo = $derived(m.view === "Settings" ? (free ? leaveSettings : null) : free && m.view !== "Pick" ? () => press(",") : null);
   // Before a link has any tracks, no pill is lit and the screen is the run's.
-  const here = $derived(runOn ? "Run" : m.view === "Queue" ? "Queue" : (pills.find((p) => p.on)?.name ?? (m.view === "Tracks" ? "Run" : "Library")));
+  const here = $derived(runOn ? "Run" : m.view === "Queue" ? "Queue" : m.view === "Settings" ? "Settings" : (pills.find((p) => p.on)?.name ?? (m.view === "Tracks" ? "Run" : "Library")));
   // The pill already names the screen, so its own word is not said again.
   const said = $derived(word.toLowerCase() === here.toLowerCase() ? "" : word);
 
@@ -106,6 +118,18 @@
     measure();
   });
 
+  // One search for the library: on the library and the search screen it is `ui.filter` itself, which `/` and
+  // `t` type into, and anywhere else a button that goes to the library first.
+  const searching = $derived(!m.prompt && !screens.artistTyping && m.picking === null && (m.view === "Library" || m.view === "Found"));
+  const hint = $derived(ui.byArtist ? `${ui.byArtist[0]}'s folders` : "Search albums, playlists and tracks");
+  let box = $state<HTMLInputElement>();
+  // The keys say when the box has them: `/` focuses it, and Enter or Esc hands them back to the screen.
+  $effect(() => {
+    if (!box) return;
+    if (ui.typing) box.focus();
+    else if (document.activeElement === box) box.blur();
+  });
+
   // `a` walks the kinds to the same place; the pill goes straight there.
   function showCustom() {
     ui.only = "Custom";
@@ -122,7 +146,8 @@
         {#if runOn}
           <span class="where">{word || "Run"}</span>
         {:else}
-          <span class="where">{here}{#if open}{" / "}<b>{open}</b>{/if}{#if said}{" · "}{said}{/if}</span>
+          <!-- The crumb's first word goes back where the back link does, when there is somewhere to go. -->
+          <span class="where">{#if open && back}<button class="up" onclick={back.go}>{back.label}</button>{:else}{here}{/if}{#if open}{" / "}<b>{open}</b>{/if}{#if said}{" · "}{said}{/if}</span>
         {/if}
         {#if busy && !m.flash}<span class="spin">{SPIN[tick % SPIN.length]}</span>{/if}
         {#if count && !runOn}<span class="count">{count}</span>{/if}
@@ -147,8 +172,15 @@
           <Icon name="link" /><span class="name">Queue</span><span class="said">{m.queue.length} waiting</span>
         </button>
       {/if}
-      <button class="search" title="Find a track" disabled={!library} onclick={out(() => press("t"))}><Icon name="search" /><span>Find a track</span></button>
-      <button class="icon" title="theme: {app.theme?.name ?? ''}" aria-label="next theme" onclick={() => void walkTheme()}><Icon name="theme" /></button>
+      {#if searching}
+        <label class="search on"><Icon name="search" /><input bind:this={box} bind:value={ui.filter} placeholder={hint} spellcheck="false"
+          aria-label="Search albums, playlists and tracks" onfocus={() => (ui.typing = true)} onblur={() => (ui.typing = false)} />
+          {#if ui.filter}<button class="x" aria-label="Clear the search" onclick={() => ((ui.filter = ""), (ui.typing = false))}>✕</button>{/if}</label>
+      {:else}
+        <button class="search" disabled={!reach} onclick={() => void viaLibrary(() => (ui.typing = true))}><Icon name="search" /><span>{hint}</span></button>
+      {/if}
+      <button class="add" disabled={!reach || working()} onclick={() => void viaLibrary(() => void press("n"))}><Icon name="plus" /><span>Add playlist</span></button>
+      <button class="icon" class:on={m.view === "Settings"} title="Settings" aria-label="Settings" aria-current={m.view === "Settings"} disabled={!settingsGo} onclick={() => settingsGo?.()}><Icon name="settings" /></button>
     </div>
   </header>
 </div>

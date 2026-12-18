@@ -65,7 +65,8 @@
   const view = $derived(m.view);
   $effect(() => {
     void [library, ui.filter, ui.only];
-    if (view === "Found") untrack(() => void sc.searchRefresh());
+    // The library lists the same hits under its folders.
+    if (view === "Found" || (view === "Library" && ui.filter.trim())) untrack(() => void sc.searchRefresh());
   });
   $effect(() => {
     void library;

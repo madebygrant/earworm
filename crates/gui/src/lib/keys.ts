@@ -459,6 +459,13 @@ async function trackKey(e: KeyboardEvent) {
   }
 }
 
+// The back link: a click names where it goes, so the narrowing and marks Esc would unwind first go with it.
+export function leaveTracks() {
+  clearFilter();
+  app.model = { ...app.model, marked: [] };
+  escapeTracks();
+}
+
 // The filter first, then the marks, then the library, and never out of the app.
 function escapeTracks() {
   const m = app.model;

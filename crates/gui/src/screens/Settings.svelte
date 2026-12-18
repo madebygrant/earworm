@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Back from "./Back.svelte";
   import { screens } from "../lib/screens.svelte";
   import { app } from "../lib/store.svelte";
   import Wall from "./Wall.svelte";
@@ -18,6 +19,7 @@
 
 <section class="view walled">
   <div class="look">
+    <Back />
     <div class="toolbar"><span class="sum">Enter or space switches a setting and writes it to the config. One set by a flag stays as the flag said.</span></div>
     <Wall at={String(screens.settingsAt)} list>
       {#snippet head()}<tr><th>setting</th><th>value</th><th>from</th><th></th></tr>{/snippet}

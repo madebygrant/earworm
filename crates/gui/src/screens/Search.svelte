@@ -1,8 +1,8 @@
 <script lang="ts">
+  import Back from "./Back.svelte";
   import { screens } from "../lib/screens.svelte";
   import { app } from "../lib/store.svelte";
   import { ui } from "../lib/ui.svelte";
-  import FilterBox from "./FilterBox.svelte";
   import Icon from "./Icon.svelte";
   import Lit from "./Lit.svelte";
   import Wall from "./Wall.svelte";
@@ -15,9 +15,10 @@
 
 <section class="view walled">
   <div class="look">
+    <Back />
     <div class="toolbar">
-      <FilterBox placeholder="find a track" bind:value={ui.filter} typing={ui.typing}
-        count={`${screens.hits.length} of ${screens.foundTotal}${m.foundMarks.length ? ` · ${m.foundMarks.length} marked` : ""}`} />
+      <h1>Tracks</h1>
+      <span class="sum">{ui.filter.trim() ? `${screens.hits.length} of ${screens.foundTotal} match “${ui.filter}”` : ""}{m.foundMarks.length ? ` · ${m.foundMarks.length} marked` : ""}</span>
     </div>
     {#if screens.hits.length}
       <Wall {at} list>
