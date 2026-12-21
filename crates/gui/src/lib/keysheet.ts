@@ -19,7 +19,7 @@ export const SHEETS: Record<View, [string, Group[]]> = {
     ["move", [...MOVE, ["w", "tiles or list"]]],
     ["narrow", [["/", "search"], ["s", "sort"], ["a", "kind"], ["t", "every matching track"], ["b", "artists"]]],
     ["folder", [["enter", "open"], ["e", "rename"], ["D", "remove"], ["O", "show folder"], ["E", "export"], ["p", "play"]]],
-    ["sync", [["S", "sync this"], ["R", "sync all"], ["n", "new link, or paste several"], ["N", "new custom playlist"], ["Q", "the queue"], ["space", "play/pause cliamp"]]],
+    ["sync", [["S", "sync this"], ["R", "sync all"], ["n", "new link, or paste several"], ["N", "new custom playlist"], ["Q", "the queue"], ["space", "play/pause cliamp or Kurodeck"]]],
     ["leave", [[",", "settings"], ["l", "the log"], ["q ^c", "quit"]]],
   ]],
   Found: ["search", [

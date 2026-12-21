@@ -374,6 +374,9 @@ pub struct Playback {
     /// from the `player` setting, so both front ends ask one answer rather than each knowing the players.
     #[serde(default)]
     pub playable: bool,
+    /// Which player this describes: Kurodeck when it is the chosen player, since it answers for itself, else cliamp.
+    #[serde(default)]
+    pub from: crate::player::Choice,
 }
 
 impl Playback {
@@ -1325,6 +1328,7 @@ pub mod test_support {
             playing,
             // As `serve` sets it with cliamp chosen, the default.
             playable: player.ready(),
+            from: crate::player::Choice::Cliamp,
         }
     }
 

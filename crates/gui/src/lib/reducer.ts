@@ -116,7 +116,7 @@ export function initial(statuses: Word[] = []): State {
     waiting: [],
     playlist: "",
     folder: null,
-    playback: { player: "Missing", folder: null, track: null, playing: false, playable: false },
+    playback: { player: "Missing", folder: null, track: null, playing: false, playable: false, from: "cliamp" },
     polled: false,
     onAir: null,
     tracks: [],

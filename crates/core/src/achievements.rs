@@ -93,7 +93,7 @@ impl Achievement {
             Achievement::CleanRun => "a run that finished clean",
             Achievement::HandTagged => "fixed a tag by hand",
             Achievement::SecondThoughts => "took an edit back",
-            Achievement::OnAir => "played a folder in cliamp",
+            Achievement::OnAir => "played a library folder",
             Achievement::Secret => "found a cheat code",
         }
     }

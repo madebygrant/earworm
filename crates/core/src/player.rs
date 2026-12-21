@@ -91,7 +91,8 @@ pub fn playable(choice: Choice, now: &Playback) -> bool {
     match choice {
         Choice::Cliamp => now.player.ready(),
         Choice::System => can_open(),
-        Choice::Kurodeck => kurodeck_running(),
+        // `now` came from `probe_for`, which already asked Kurodeck.
+        Choice::Kurodeck => now.player.ready(),
     }
 }
 
@@ -298,6 +299,35 @@ pub fn probe() -> Playback {
     read_status(&call(&bin(), IPC, &["status", "--json"]).map_or_else(String::new, |(_, s)| s))
 }
 
+/// What the chosen player is doing. Only Kurodeck can be asked besides cliamp.
+pub fn probe_for(choice: Choice) -> Playback {
+    match choice {
+        Choice::Kurodeck if cfg!(target_os = "macos") => kurodeck_probe(&kurodeck_bin()),
+        _ => probe(),
+    }
+}
+
+// A Kurodeck from before `music now` refuses it while running, so `ping` tells that apart from a closed one.
+fn kurodeck_probe(bin: &str) -> Playback {
+    let reply = call(bin, IPC, &["music", "now"]);
+    let answers = || matches!(reply, Some((true, _))) || kurodeck_answers(bin);
+    read_kurodeck(reply.as_ref().filter(|(ok, _)| *ok).map(|(_, text)| text.as_str()), answers())
+}
+
+/// `music now` prints `playing`, `paused` or `stopped`, then the track's path and title when there is one.
+fn read_kurodeck(now: Option<&str>, running: bool) -> Playback {
+    let mut lines = now.unwrap_or_default().lines();
+    let state = lines.next().unwrap_or_default();
+    Playback {
+        player: if running { Player::Running } else { Player::Stopped },
+        folder: folder_of(lines.next()),
+        track: lines.next().map(str::to_string).filter(|t| !t.trim().is_empty()),
+        playing: state == "playing",
+        playable: false,
+        from: Choice::Kurodeck,
+    }
+}
+
 /* Kept apart from the process so the shape cliamp actually emits can be
    tested as text: `probe` reaches a socket, and a test of it would be a test
    of whether this machine happens to have cliamp up. */
@@ -324,6 +354,7 @@ fn read_status(text: &str) -> Playback {
         playing: state.get("state").and_then(Value::as_str) == Some("playing"),
         // `serve` sets it from the `player` setting, which a probe of cliamp cannot know.
         playable: false,
+        from: Choice::Cliamp,
     }
 }
 
@@ -392,8 +423,22 @@ fn open_with(bin: &str, folder: &Path, app: &str) -> Result<String> {
     }
 }
 
-pub fn toggle() -> Result<()> {
-    toggle_with(&bin(), IPC)
+/// Plays or pauses the chosen player. The system's player can't be reached, so that choice still means cliamp.
+pub fn toggle(choice: Choice) -> Result<()> {
+    match choice {
+        Choice::Kurodeck => toggle_kurodeck(&kurodeck_bin()),
+        _ => toggle_with(&bin(), IPC),
+    }
+}
+
+// `pause` and `resume` rather than `toggle`, which opens Kurodeck's folder picker when nothing is loaded.
+fn toggle_kurodeck(bin: &str) -> Result<()> {
+    let verb = if kurodeck_probe(bin).playing { "pause" } else { "resume" };
+    match call(bin, KURODECK, &["music", verb]) {
+        None => bail!("Kurodeck did not answer  ·  check it is still running"),
+        Some((false, why)) => bail!("{}", why.trim_start_matches("kurodeck: ")),
+        Some((true, _)) => Ok(()),
+    }
 }
 
 fn toggle_with(bin: &str, limit: Duration) -> Result<()> {
@@ -537,6 +582,35 @@ mod tests {
         let idle = read_status(r#"{"state":"stopped"}"#);
         assert_eq!(idle.player, Player::Running);
         assert_eq!(idle.track, None);
+    }
+
+    #[test]
+    fn kurodecks_answer_gives_the_transport_the_folder_and_the_title() {
+        let now = read_kurodeck(Some("paused\n/Users/me/Music/Focus/01 Calm.m4a\nCalm"), true);
+        assert_eq!(now.player, Player::Running);
+        assert!(!now.playing);
+        assert_eq!(now.folder.as_deref(), Some(Path::new("/Users/me/Music/Focus")));
+        assert_eq!(now.track.as_deref(), Some("Calm"));
+        assert_eq!(now.from, Choice::Kurodeck);
+        assert!(read_kurodeck(Some("playing\n/a/b.m4a\nB"), true).playing);
+
+        // Nothing loaded: up, with no track.
+        let idle = read_kurodeck(Some("stopped"), true);
+        assert_eq!((idle.player, idle.track), (Player::Running, None));
+        // An older Kurodeck refuses `music now` but still answers `ping`.
+        assert_eq!(read_kurodeck(None, true).player, Player::Running);
+        assert_eq!(read_kurodeck(None, false).player, Player::Stopped);
+    }
+
+    #[test]
+    fn toggling_kurodeck_pauses_what_plays_and_resumes_what_does_not() {
+        let (bin, log) = stub("kuro-playing", r#"[ "$2" = now ] && printf 'playing\n/m/a.m4a\nA\n'; exit 0"#);
+        toggle_kurodeck(&bin.display().to_string()).unwrap();
+        assert_eq!(calls(&log).last().map(String::as_str), Some("music|pause|"));
+
+        let (bin, log) = stub("kuro-paused", r#"[ "$2" = now ] && printf 'paused\n/m/a.m4a\nA\n'; exit 0"#);
+        toggle_kurodeck(&bin.display().to_string()).unwrap();
+        assert_eq!(calls(&log).last().map(String::as_str), Some("music|resume|"));
     }
 
     /* Driven through a stub, because running the real opener would put a

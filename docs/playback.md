@@ -35,9 +35,12 @@ On macOS, `player = "kurodeck"` (or the player row on the `,` screen) hands
 instead. earworm runs `kurodeck music play <the .m3u8>`, so Kurodeck plays the
 playlist in earworm's order with departures left out, and custom playlists work
 the same way. Kurodeck shows the track in its HUD and in Control Center, and
-its own keys and the media keys take it from there.
+its own keys and the media keys take it from there. `space` on the library and
+the desktop dock's button play and pause it too, and the bar names its track:
+`♪ Kurodeck ▶  Calm`.
 
-Kurodeck needs a version with `music play` and `ping`, and it has to be running:
+Kurodeck needs a version with `music play` and `ping`, and `music now` for
+`space` and the track, and it has to be running:
 `♪ Kurodeck off` means earworm couldn't reach it, and `p` is withdrawn until it
 can. earworm finds the CLI on your PATH (where `make install` links it) or
 inside `Kurodeck.app` in `/Applications` or `~/Applications`. Kurodeck doesn't

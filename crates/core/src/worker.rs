@@ -3538,7 +3538,7 @@ fn serve(
     discover::check_new(cfg.dir.clone(), tx.clone());
     loop {
         // After every command, so a change of player is offered or withdrawn at once.
-        let mut now = player::probe();
+        let mut now = player::probe_for(cfg.player);
         now.playable = player::playable(cfg.player, &now);
         if let Some(now) = watch.poll(now) {
             let _ = tx.send(Msg::Player(now));
@@ -3734,7 +3734,7 @@ fn serve(
                 None
             }
             Cmd::Toggle => {
-                report(tx, player::toggle());
+                report(tx, player::toggle(cfg.player));
                 None
             }
             Cmd::Remove(folder) => {

@@ -42,7 +42,7 @@ The window has four parts:
 - **The middle:** the screen itself.
 - **The dock** along the bottom: a download's progress, or the counts, a Log
   button once the log holds an error, and play and pause when cliamp is
-  playing.
+  playing, or Kurodeck when it is the player.
 
 The details open in a drawer over the right edge: right-click a tile or a
 row, press ⌘I or click ⓘ, and Esc closes it. It shows that item in full,

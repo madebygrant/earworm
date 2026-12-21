@@ -24,10 +24,12 @@
   const active = $derived(tracks.find((t) => word(t.status)?.in_hand) ?? null);
   const following = $derived(m.follow && working() && m.view === "Tracks");
   const progress = $derived(running() ? settledCount(m) / tracks.length : null);
-  // Only cliamp can be paused from here; the system's player and Kurodeck run on their own.
-  const cliamp = $derived(m.playback.player === "Running");
+  // cliamp and Kurodeck can be paused from here; the system's player runs on its own.
+  const player = $derived(m.playback.player === "Running");
+  const kurodeck = $derived(m.playback.from === "kurodeck");
   // Off during a run or a question: the worker would take the toggle only once it is free.
-  const toggles = $derived(!working() && !m.prompt && m.picking === null);
+  // Kurodeck with nothing loaded has nothing to resume.
+  const toggles = $derived(!working() && !m.prompt && m.picking === null && !(kurodeck && !m.playback.track));
   const logError = $derived(m.logs.some((l) => l.includes("ERROR")));
 </script>
 
@@ -63,9 +65,9 @@
       <button class="log" class:warn={logError} onclick={() => void press("l")}>{logError ? "The log has errors" : "Log"}</button>
     {/if}
     <div class="player">
-      {#if cliamp}
+      {#if player}
         <button class="round" aria-label={m.playback.playing ? "Pause" : "Play"} disabled={!toggles} onclick={() => void send("Toggle")}><Icon name={m.playback.playing ? "stop" : "play"} /></button>
-        <div class="said"><b>{m.playback.track ?? "Nothing playing"}</b><span class="muted">in cliamp</span></div>
+        <div class="said"><b>{m.playback.track ?? "Nothing playing"}</b><span class="muted">in {kurodeck ? "Kurodeck" : "cliamp"}</span></div>
       {:else if off}
         <span class="muted">Kurodeck is off</span>
       {/if}

@@ -71,7 +71,7 @@ Linux `^c` quits, as it does here.
 | `w` | tiles or a list (desktop app only) |
 | `a` | show every folder, albums only, playlists only, or custom playlists only |
 | `p` | play the folder under the cursor in cliamp (needs a playlist file) |
-| `space` | play/pause cliamp |
+| `space` | play/pause cliamp, or Kurodeck when it is the player |
 | `S` | sync the playlist under the cursor (asks for a URL if it has none) |
 | `R` | sync every playlist |
 | `n` | sync a new URL, or paste several to queue them |

@@ -1197,7 +1197,7 @@ impl App {
         self.playback.playable
     }
 
-    /// Whether `space` has a cliamp to pause, which the system's player never is.
+    /// Whether `space` has cliamp or Kurodeck to pause, which the system's player never is.
     pub fn can_toggle(&self) -> bool {
         self.playback.player.ready()
     }

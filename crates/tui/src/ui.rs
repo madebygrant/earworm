@@ -2254,9 +2254,9 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
     match app.playback.player {
         /* Which of the two it is doing, since the row in the library says so
            and the bar is the only thing on the track list that mentions
-           cliamp at all. A glyph, so it is not teal doing the work. */
+           the player at all. A glyph, so it is not teal doing the work. */
         Player::Running => hints.push((
-            format!("   ♪ cliamp {}", if app.playback.playing { "▶" } else { "⏸" }),
+            format!("   ♪ {} {}", app.playback.from.label(), if app.playback.playing { "▶" } else { "⏸" }),
             Style::new().fg(p.cursor),
         )),
         // Only the answer to "where did `p` go" while `p` is cliamp's.
@@ -2477,16 +2477,17 @@ fn draw_help(frame: &mut Frame, app: &App) {
             ("", "s", "sort: name, last synced, most missing"),
             ("", "a", "kind: every folder, albums, playlists, custom"),
         ]);
-        /* `space` is about cliamp and `p` is about the row under the cursor,
+        let toggle = if app.playback.from == earworm_core::player::Choice::Kurodeck { "play/pause Kurodeck" } else { "play/pause cliamp" };
+        /* `space` is about the player and `p` is about the row under the cursor,
            so a folder with no playlist file to hand over loses one and keeps
            the other. The group's label goes on whichever row is first. */
         if app.can_play_shelf() {
             rows.push(("play", "p", play_words(app).1));
             if app.can_toggle() {
-                rows.push(("", "space", "play/pause cliamp"));
+                rows.push(("", "space", toggle));
             }
         } else if app.can_toggle() {
-            rows.push(("play", "space", "play/pause cliamp"));
+            rows.push(("play", "space", toggle));
         }
         rows.extend([
             ("sync", "S", "sync this playlist"),
@@ -3522,6 +3523,7 @@ mod tests {
                 track: title.map(str::to_string),
                 playing: true,
                 playable: true,
+                from: earworm_core::player::Choice::Cliamp,
             }));
             let mut terminal = Terminal::new(TestBackend::new(width, 12)).unwrap();
             terminal.draw(|f| super::draw(f, &mut app)).unwrap();
@@ -3681,7 +3683,7 @@ mod tests {
     fn an_achievement_is_a_star_with_its_label_and_what_you_did() {
         use crate::achievements::Achievement::*;
         let one = popup_of(vec![OnAir], 24);
-        for want in ["★ achievement ★", "on air", "played a folder in cliamp", "⣿", "any key to carry on"] {
+        for want in ["★ achievement ★", "on air", "played a library folder", "⣿", "any key to carry on"] {
             assert!(one.contains(want), "{want}: {one}");
         }
         assert!(!one.contains('◆'), "the chest is the cheat popup's: {one}");
@@ -4853,6 +4855,7 @@ mod tests {
                 track: None,
                 playing,
                 playable: true,
+                from: earworm_core::player::Choice::Cliamp,
             }));
             let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
             terminal.draw(|f| super::draw(f, &mut app)).unwrap();

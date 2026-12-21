@@ -81,12 +81,19 @@
   and would show "NO AUDIO" on its bar while the CLI reported success, the same
   trap as Music
   (`kurodecks_refusal_comes_back_in_its_own_words_and_opus_never_reaches_it`).
-- **`kurodeck ping` is the readiness probe, never `status`, and it is not
-  cached.** `status` asks Accessibility about every window Kurodeck tracks, on
-  its main thread, and the probe runs every poll. `ping` touches nothing and
-  exits 1 when the app is closed, which is the one case `p` has to be withdrawn
-  for (`kurodeck_is_up_when_ping_succeeds`). A menu bar app quits as easily as
-  cliamp stops, so caching it would leave `p` offered and failing.
+- **`kurodeck music now` is the poll, never `status`, and it is not cached.**
+  `status` asks Accessibility about every window Kurodeck tracks, on its main
+  thread, and the probe runs every poll. `music now` reads only the player's
+  own state, and exits 1 when the app is closed, which is the one case `p` has
+  to be withdrawn for. An older Kurodeck refuses `music now` while running, so
+  only then is `ping` asked, to keep `p` offered there
+  (`kurodecks_answer_gives_the_transport_the_folder_and_the_title`). A menu bar
+  app quits as easily as cliamp stops, so caching it would leave `p` offered
+  and failing.
+- **Kurodeck's toggle is `music pause` or `music resume`, never `music
+  toggle`,** which opens Kurodeck's folder picker when nothing is loaded. The
+  state is asked first to choose between them
+  (`toggling_kurodeck_pauses_what_plays_and_resumes_what_does_not`).
 - **A playlist with nothing on disk is refused here.** Kurodeck answers the CLI
   before it reads the list, so an empty one would come back as playing while
   its bar said NO AUDIO. The count it reports is the tracks earworm found.

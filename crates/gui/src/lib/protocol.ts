@@ -80,6 +80,8 @@ export interface Playback {
   folder: string | null;
   track: string | null;
   playing: boolean;
+  /** Which player this describes: Kurodeck when it is the chosen player, else cliamp. */
+  from: "cliamp" | "system" | "kurodeck";
 }
 
 export interface PlaylistRow { id: string; label: string; folder: string; file: string; path: string | null }
