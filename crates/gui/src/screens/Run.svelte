@@ -61,6 +61,8 @@
   const meta = $derived(shelf ? [shelf.year, `${m.tracks.length} ${m.tracks.length === 1 ? "track" : "tracks"}`, minutes ? `${minutes} min` : null, shelf.synced ? `synced ${ago(shelf.synced)}` : "never synced"].filter(Boolean).join(" · ") : "");
   const can = $derived(canCommand());
   // A track's state only when it is wrong, in the desktop's words.
+  // This album is what the player has loaded, so its Play pauses and resumes rather than starting it again.
+  const onAir = $derived(!!shelf && m.playback.pausable && m.playback.folder === shelf.path);
   const flag = (t: Track) => (word(t.status)?.quiet ? "" : (word(t.status)?.desktop ?? label(t.status)));
   const errorLine = (line: string) => (line.includes("ERROR") ? "error" : line.includes("WARNING") ? "warn" : "");
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -76,7 +78,9 @@
           <h1>{shelf.title || shelf.name}</h1>
           <div>{#if shelf.artist}<b>{shelf.artist}</b>{" · "}{/if}<span class="muted">{meta}</span></div>
           <div class="acts">
-            {#if m.playback.playable}<button class="go" disabled={!can} onclick={() => press("p")}>▶ Play</button>{/if}
+            {#if onAir}
+              <button class="go" disabled={!can} onclick={() => void send("Toggle")}><Icon name={m.playback.playing ? "pause" : "play"} />{m.playback.playing ? "Pause" : "Resume"}</button>
+            {:else if m.playback.playable}<button class="go" disabled={!can} onclick={() => press("p")}><Icon name="play" />Play</button>{/if}
             <button class="pill" disabled={!can} onclick={() => press("S")}>{shelf.url ? "Check for new tracks" : "Link to YouTube…"}</button>
             <button class="pill" disabled={!can} onclick={() => void send({ Reveal: shelf.path })}>{REVEAL}</button>
             <button class="pill" disabled={!can} onclick={() => void send({ Export: { Folder: shelf.path } })}>Export</button>
@@ -147,14 +151,14 @@
           {@const [title, artist] = names(t)}
           {@const marked = m.marked.includes(t.index)}
           {#if ui.mode === "list"}
-            <TrackRow num={t.index} word={label(t.status)} color={tone(t.status)} {title} {artist} source={t.source}
+            <TrackRow num={t.index} word={flag(t)} color={tone(t.status)} {title} {artist} source={t.source}
               score={t.score} duration={t.duration} thumb={thumb(t)} cur={t.index === m.cursor} {marked} onpick={() => pick(t)} />
           {:else}
             {@const art = thumb(t)}
             <div class="s" class:empty={!art} class:error={slot(t) === "error"} class:gone={t.status === "Gone"} class:cur={t.index === m.cursor}
               data-k={t.index} role="button" tabindex="-1" onclick={() => pick(t)} onkeydown={() => {}}>
               {#if art}<img src={convertFileSrc(art)} alt="" />{:else}{slot(t) === "error" ? "!" : pad(t.index)}{/if}
-              <span class="st {slot(t)}">{label(t.status)}</span>
+              {#if flag(t)}<span class="st {slot(t)}">{flag(t)}</span>{/if}
               {#if marked}<span class="kind" title="marked"><Icon name="mark" /></span>{/if}
               <div class="cap">{title}<small>{artist}</small></div>
             </div>

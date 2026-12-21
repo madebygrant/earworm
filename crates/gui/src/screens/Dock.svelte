@@ -29,6 +29,9 @@
   // Off during a run or a question: the worker would take the toggle only once it is free.
   const toggles = $derived(!working() && !m.prompt && m.picking === null && m.playback.pausable);
   const logError = $derived(m.logs.some((l) => l.includes("ERROR")));
+  // The desktop's words, and only for what is news, as the tracklist says them: a settled track is just a track.
+  const said = (status: Status) => (word(status)?.desktop ?? label(status)).toLowerCase();
+  const news = $derived(tally.filter((t) => !word(t.status)?.quiet));
 </script>
 
 <div class="look">
@@ -37,7 +40,7 @@
       {#if progress !== null}
         <div class="line">
           <b>{m.playlist || "Downloading"}</b>
-          {#if active}<span><span style:color={tone(active.status)}>{label(active.status)}</span> {names(active)[0]}</span>{/if}
+          {#if active}<span><span style:color={tone(active.status)}>{said(active.status)}</span> {names(active)[0]}</span>{/if}
           <span class="fill"></span>
           {#if following}<span class="muted">following</span>{/if}
           <span class="muted">{settledCount(m)} of {tracks.length}</span>
@@ -46,7 +49,8 @@
       {:else if m.view === "Tracks" || m.picking !== null}
         <div class="line">
           {#if m.picking !== null}<span class="live">{m.marked.length} selected</span>{/if}
-          {#each tally as t (t.status)}<span style:color={tone(t.status)}>{t.n} {label(t.status)}</span>{/each}
+          {#if m.picking === null}<span>{tracks.length} {tracks.length === 1 ? "track" : "tracks"}</span>{/if}
+          {#each news as t (t.status)}<span style:color={tone(t.status)}>{t.n} {said(t.status)}</span>{/each}
           {#if m.marked.length && m.picking === null}<span class="live">{m.marked.length} marked</span>{/if}
         </div>
       {:else if m.view === "Artist" && screens.section === "Releases" && m.page.loaded}
@@ -64,7 +68,7 @@
     {/if}
     <div class="player">
       {#if player}
-        <button class="round" aria-label={m.playback.playing ? "Pause" : "Play"} disabled={!toggles} onclick={() => void send("Toggle")}><Icon name={m.playback.playing ? "stop" : "play"} /></button>
+        <button class="round" aria-label={m.playback.playing ? "Pause" : "Play"} disabled={!toggles} onclick={() => void send("Toggle")}><Icon name={m.playback.playing ? "pause" : "play"} /></button>
         <div class="said"><b>{m.playback.track ?? "Nothing playing"}</b><span class="muted">in {playerName(m.playback)}</span></div>
       {:else if off}
         <span class="muted">Kurodeck is off</span>
