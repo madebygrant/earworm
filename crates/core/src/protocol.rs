@@ -404,6 +404,13 @@ impl Playback {
         let same = |path: &Path| crate::config::composed(&path.to_string_lossy());
         self.folder.as_deref().map(same) == Some(same(folder))
     }
+
+    /// Whether this file is the track the player has loaded, compared composed for the reason `on` is:
+    /// Kurodeck reports a path decomposed while the same name on disk is composed.
+    pub fn on_file(&self, file: &Path) -> bool {
+        let same = |path: &Path| crate::config::composed(&path.to_string_lossy());
+        self.file.as_deref().map(same) == Some(same(file))
+    }
 }
 
 impl Player {

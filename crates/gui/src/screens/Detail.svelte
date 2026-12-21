@@ -76,7 +76,7 @@
   // Open first; a custom playlist has nothing upstream to sync and no folder of its own to show.
   function shelfActs(s: Shelf): Act[] {
     // On air, the library's space pauses and resumes it, as the album's own button does.
-    const onAir = m.playback.pausable && m.playback.folder === s.path;
+    const onAir = m.playback.pausable && ui.air.folder === s.path;
     const play: Act[] = onAir
       ? [{ key: " ", icon: m.playback.playing ? "pause" : "play", word: m.playback.playing ? "Pause" : "Resume" }]
       : m.playback.playable ? [{ key: "p", icon: "play", word: "Play" }] : [];

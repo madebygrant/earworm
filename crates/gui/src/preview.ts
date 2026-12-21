@@ -117,6 +117,14 @@ mockIPC(
       // Close enough to core's for a picture: everything still to fetch.
       case "gate_marks":
         return (a.tracks as { index: number; status: string }[]).filter((t) => t.status === "Pending").map((t) => t.index);
+      // Core's answer without its Unicode folding, which a picture does not need.
+      case "on_air": {
+        const p = a.playback as { player: string; folder: string | null; file?: string | null };
+        if (p.player !== "Running") return [null, null];
+        const at = (a.folders as string[]).indexOf(p.folder ?? "");
+        const track = (a.tracks as { index: number; path: string | null }[]).find((t) => t.path && t.path === p.file);
+        return [at < 0 ? null : at, track?.index ?? null];
+      }
       // Core's tally, near enough for a picture: settled statuses only, in the order core sends.
       case "counts": {
         const words = session.statuses as { status: string; tally: number | null }[];

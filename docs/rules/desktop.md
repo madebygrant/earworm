@@ -438,6 +438,13 @@
   text stays in the box with the reason, rather than the question closing on
   a typo. It is hidden on the first launch, where letting the question go
   quits.
+- **What is on air is core's, compared composed.** The album's Pause, the
+  drawer's, the playing row and the library tile's badge all read `ui.air`,
+  which App fills from the shell's `on_air`, over `Playback::on` and
+  `on_file`. Kurodeck reports a path decomposed while the same name on disk
+  is composed, so a byte comparison in the page never marked the Shōgun
+  album it was playing
+  (`the_track_on_air_is_found_whatever_form_the_player_writes_its_name_in`).
 - **The desktop says what you see, not what earworm does.** Its words were
   the terminal's: "every folder", "on disk", "tags read from the file",
   "sync asks for its link", "needs a look". Each described the machinery,

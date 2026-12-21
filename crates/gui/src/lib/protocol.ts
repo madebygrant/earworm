@@ -79,7 +79,7 @@ export interface Playback {
   playable: boolean;
   folder: string | null;
   /** The loaded track's own file, which marks its row in a track list. */
-  file?: string | null;
+  file: string | null;
   track: string | null;
   playing: boolean;
   /** Which player this describes: Kurodeck when it is the chosen player, else cliamp. */

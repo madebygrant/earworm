@@ -372,14 +372,14 @@ fn read_status(text: &str) -> Playback {
 /* cliamp names the track and never the playlist, so the folder is what says
    which library row is on air. A radio stream's path is a URL and belongs to
    no folder, which the leading slash is enough to tell apart. */
-// Under the same rule as the folder: a stream's URL is not a file in the library.
-fn file_of(path: Option<&str>) -> Option<PathBuf> {
-    path.filter(|p| p.starts_with('/')).map(PathBuf::from)
-}
-
 fn folder_of(path: Option<&str>) -> Option<PathBuf> {
     let path = path.filter(|p| p.starts_with('/'))?;
     Path::new(path).parent().map(Path::to_path_buf)
+}
+
+// Under the same rule as the folder: a stream's URL is not a file in the library.
+fn file_of(path: Option<&str>) -> Option<PathBuf> {
+    path.filter(|p| p.starts_with('/')).map(PathBuf::from)
 }
 
 /// Play/pause, which cliamp applies to whatever it has loaded. Nothing is

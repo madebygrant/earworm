@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use crate::manifest::Kind;
 use crate::picker::{self, Files, Hit};
-use crate::protocol::{AlbumRow, ArtistRow, Shelf, Status, Track};
+use crate::protocol::{AlbumRow, ArtistRow, Playback, Player, Shelf, Status, Track};
 
 /// The track list's two narrowings: the filter box and the review. Review is a predicate rather than a
 /// filter string, because the four statuses it keeps share no word for the filter to match on.
@@ -361,6 +361,17 @@ pub fn release_split(rows: &[AlbumRow], all_kinds: bool) -> (Vec<usize>, Vec<usi
 
 /// The tally beside the header, in `Status::tally` order. Built from the tracks rather than a hand-kept
 /// list of statuses, so a new status is given a column or left out by `tally`'s exhaustive match.
+/// Which of these folders the player is on, by position, and which of these tracks it has loaded, by index.
+/// One answer for every front end, through `Playback::on` and `on_file`, so no screen compares paths itself.
+pub fn on_air(now: &Playback, folders: &[PathBuf], tracks: &[Track]) -> (Option<usize>, Option<usize>) {
+    if now.player != Player::Running {
+        return (None, None);
+    }
+    let folder = folders.iter().position(|f| now.on(f));
+    let track = tracks.iter().find(|t| t.path.as_deref().is_some_and(|p| now.on_file(p))).map(|t| t.index);
+    (folder, track)
+}
+
 pub fn counts(tracks: &[Track]) -> Vec<(Status, usize)> {
     let mut seen: Vec<(u8, Status, usize)> = Vec::new();
     for track in tracks {
@@ -380,6 +391,29 @@ pub fn counts(tracks: &[Track]) -> Vec<(Status, usize)> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    // Kurodeck reported `Shōgun` decomposed while the folder on disk is composed, and a byte comparison
+    // never marked the row or offered Pause on the album playing.
+    #[test]
+    fn the_track_on_air_is_found_whatever_form_the_player_writes_its_name_in() {
+        let composed = "/m/Sh\u{14d}gun/01 - Erasmus.m4a";
+        let decomposed = "/m/Sho\u{304}gun/01 - Erasmus.m4a";
+        let mut tracks = named(&["Erasmus", "Main Title"]);
+        tracks[0].path = Some(PathBuf::from(composed));
+        tracks[1].path = Some(PathBuf::from("/m/Sh\u{14d}gun/02 - Main Title.m4a"));
+        let now = Playback {
+            player: Player::Running,
+            folder: Some(PathBuf::from("/m/Sho\u{304}gun")),
+            file: Some(PathBuf::from(decomposed)),
+            ..Playback::default()
+        };
+        let folders = [PathBuf::from("/m/Other"), PathBuf::from("/m/Sh\u{14d}gun")];
+        assert_eq!(on_air(&now, &folders, &tracks), (Some(1), Some(tracks[0].index)));
+        let stopped = Playback { player: Player::Stopped, ..now.clone() };
+        assert_eq!(on_air(&stopped, &folders, &tracks), (None, None), "a closed player has nothing on air");
+        let elsewhere = Playback { file: Some(PathBuf::from("/m/Other/01.m4a")), ..now };
+        assert_eq!(on_air(&elsewhere, &folders, &tracks).1, None);
+    }
 
     fn named(names: &[&str]) -> Vec<Track> {
         names

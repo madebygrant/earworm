@@ -199,7 +199,7 @@
           {#if ui.mode === "list"}
             <tr class:cur={s.path === m.shelf} data-k={s.path} use:watch={s.path} onclick={() => open(s)} oncontextmenu={(e) => details(e, s)}>
               <td><span class="sleeve" class:empty={bare(s)}><Art shelf={s} /></span></td>
-              <td><span class="t">{title(s)}</span></td>
+              <td><span class="t" class:live={ui.air.folder === s.path}>{#if ui.air.folder === s.path}<Icon name={m.playback.playing ? "play" : "pause"} />{" "}{/if}{title(s)}</span></td>
               <td class="a">{s.artist ?? ""}</td>
               <td class="a">{kindWord(s)}</td>
               <td>{s.tracks}{#if missing(s)} <span class="warn">{missing(s)} missing</span>{/if}</td>
@@ -211,6 +211,7 @@
               <span class="sq" class:empty={bare(s)}>
                 <Art shelf={s} />
                 {#if badge(s)}{@const [said, tone] = badge(s)!}<span class="st {tone}">{said}</span>{/if}
+                {#if ui.air.folder === s.path}<span class="onair" title={m.playback.playing ? "Playing" : "Paused"}><Icon name={m.playback.playing ? "play" : "pause"} /></span>{/if}
               </span>
               <span class="cap">{title(s)}<small>{under(s)}</small></span>
             </div>

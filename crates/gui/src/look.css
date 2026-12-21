@@ -691,6 +691,10 @@ main.app { grid-template-columns: minmax(0, 1fr); }
 .look tr.onair td { background: var(--glow); }
 .look tr.onair .t { color: var(--accent); }
 .look .air { display: inline-grid; place-items: center; color: var(--accent); }
-.look .air .i { width: 13px; height: 13px; fill: currentColor; }
+.look .air .i { width: 13px; height: 13px; }
+.look .s.sleeved .sq .onair { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; background: var(--accent); color: var(--ink); box-shadow: 0 4px 12px var(--scrim); }
+.look .s.sleeved .sq .onair .i { width: 13px; height: 13px; }
+.look .t.live { color: var(--accent); }
+.look .t.live .i { width: 12px; height: 12px; vertical-align: -1px; }
 .look .s.onair { outline: 2px solid var(--accent); outline-offset: 2px; }
 .look .s .kind.air { background: var(--accent); color: var(--ink); }

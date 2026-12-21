@@ -18,6 +18,8 @@ export interface Tool {
 export const REVEAL = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? "Show in Finder" : "Show folder";
 
 export const ui = $state({
+  /** What the player is on, as core's `on_air` answers it: the folder's path and the loaded track's index. */
+  air: { folder: null as string | null, track: null as number | null },
   /** Tiles or the list, on `w`. */
   mode: "tiles" as "tiles" | "list",
   logs: false,

@@ -738,6 +738,12 @@ fn mark_new(name: String, mut rows: Vec<AlbumRow>, mut fresh: Vec<(String, u64, 
     (rows, fresh, read.into_iter().collect())
 }
 
+/// Which folder the player is on, by position, and which track it has loaded, by index: `view::on_air`.
+#[tauri::command]
+fn on_air(playback: Playback, folders: Vec<PathBuf>, tracks: Vec<Track>) -> (Option<usize>, Option<usize>) {
+    view::on_air(&playback, &folders, &tracks)
+}
+
 #[tauri::command]
 fn counts(tracks: Vec<Track>) -> Vec<(Status, usize)> {
     view::counts(&tracks)
@@ -898,7 +904,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start, send, answer, stop, theme_next, theme_to, theme_swatches, cheat, rows, shelf_rows, search, artist_rows,
-            release_rows, release_split, attention, take, flip, invert, gate_marks, unread, mark_new, counts, picker_rows, pick_toggle,
+            release_rows, release_split, attention, take, flip, invert, gate_marks, on_air, unread, mark_new, counts, picker_rows, pick_toggle,
             pick_changes, earned, shown, next_icons, next_player, switch_flag, lead_artist, new_titles, artist_at, next_kind, next_sort, formats, players, probe, tools, latest, acoustid_key, quit,
             enqueue, enqueue_fields, paste_links, unqueue, clear_queue
         ])

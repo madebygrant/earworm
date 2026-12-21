@@ -71,6 +71,18 @@
     const [review, folder, n] = [screens.review, m.folder, tracks.length];
     if (review && (folder !== review.folder || !n)) untrack(sc.endReview);
   });
+  // One answer to "what is on air" for every screen, from core, which folds the forms a name can be written in.
+  let airAsked = 0;
+  $effect(() => {
+    const [playback, library, folder, tracks] = [m.playback, m.library, m.folder, m.tracks];
+    const folders = [...library.map((s) => s.path), ...(folder ? [folder] : [])];
+    const ask = ++airAsked;
+    void invoke<[number | null, number | null] | null>("on_air", { playback, folders, tracks }).then((got) => {
+      if (ask !== airAsked) return;
+      const [at, track] = got ?? [null, null];
+      ui.air = { folder: at === null ? null : folders[at], track };
+    });
+  });
   // `N` named a list: the worker carries on and the picker is the page's, so it opens here, once.
   $effect(() => {
     const name = m.pickTracks;

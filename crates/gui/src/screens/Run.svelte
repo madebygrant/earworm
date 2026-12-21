@@ -60,12 +60,11 @@
   const minutes = $derived(Math.round(m.tracks.reduce((n, t) => n + t.duration, 0) / 60));
   const meta = $derived(shelf ? [shelf.year, `${m.tracks.length} ${m.tracks.length === 1 ? "track" : "tracks"}`, minutes ? `${minutes} min` : null, shelf.synced ? `synced ${ago(shelf.synced)}` : "never synced"].filter(Boolean).join(" · ") : "");
   const can = $derived(canCommand());
-  // A track's state only when it is wrong, in the desktop's words.
   // This album is what the player has loaded, so its Play pauses and resumes rather than starting it again.
-  const onAir = $derived(!!shelf && m.playback.pausable && m.playback.folder === shelf.path);
+  const onAir = $derived(!!shelf && m.playback.pausable && ui.air.folder === shelf.path);
   // The row whose file the player has loaded, and whether it is playing or paused there.
-  const air = (t: Track): "playing" | "paused" | null =>
-    !!t.path && t.path === m.playback.file && m.playback.player === "Running" ? (m.playback.playing ? "playing" : "paused") : null;
+  const air = (t: Track): "playing" | "paused" | null => (t.index === ui.air.track ? (m.playback.playing ? "playing" : "paused") : null);
+  // A track's state only when it is wrong, in the desktop's words.
   const flag = (t: Track) => (word(t.status)?.quiet ? "" : (word(t.status)?.desktop ?? label(t.status)));
   const errorLine = (line: string) => (line.includes("ERROR") ? "error" : line.includes("WARNING") ? "warn" : "");
   const pad = (n: number) => String(n).padStart(2, "0");
