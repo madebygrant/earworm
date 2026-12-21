@@ -37,7 +37,8 @@ playlist in earworm's order with departures left out, and custom playlists work
 the same way. Kurodeck shows the track in its HUD and in Control Center, and
 its own keys and the media keys take it from there. `space` on the library and
 the desktop dock's button play and pause it too, and the bar names its track:
-`♪ Kurodeck ▶  Calm`.
+`♪ Kurodeck ▶  Calm`. With Kurodeck chosen, earworm asks only Kurodeck, so a
+cliamp running alongside loses its `▶` marker and `space` leaves it alone.
 
 Kurodeck needs a version with `music play` and `ping`, and `music now` for
 `space` and the track, and it has to be running:

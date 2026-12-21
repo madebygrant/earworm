@@ -2256,7 +2256,12 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
            and the bar is the only thing on the track list that mentions
            the player at all. A glyph, so it is not teal doing the work. */
         Player::Running => hints.push((
-            format!("   ♪ {} {}", app.playback.from.label(), if app.playback.playing { "▶" } else { "⏸" }),
+            match (app.playback.pausable, app.playback.playing) {
+                (true, true) => format!("   ♪ {} ▶", app.playback.from.label()),
+                (true, false) => format!("   ♪ {} ⏸", app.playback.from.label()),
+                // Nothing loaded, or a Kurodeck too old to say: a glyph would be a guess.
+                (false, _) => format!("   ♪ {}", app.playback.from.label()),
+            },
             Style::new().fg(p.cursor),
         )),
         // Only the answer to "where did `p` go" while `p` is cliamp's.
@@ -3524,6 +3529,7 @@ mod tests {
                 playing: true,
                 playable: true,
                 from: earworm_core::player::Choice::Cliamp,
+                pausable: true,
             }));
             let mut terminal = Terminal::new(TestBackend::new(width, 12)).unwrap();
             terminal.draw(|f| super::draw(f, &mut app)).unwrap();
@@ -3576,6 +3582,7 @@ mod tests {
             app.apply(Msg::Player(crate::protocol::Playback {
                 player,
                 playing,
+                pausable: player.ready(),
                 ..Default::default()
             }));
             let mut terminal = Terminal::new(TestBackend::new(120, 12)).unwrap();
@@ -4856,6 +4863,7 @@ mod tests {
                 playing,
                 playable: true,
                 from: earworm_core::player::Choice::Cliamp,
+                pausable: true,
             }));
             let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
             terminal.draw(|f| super::draw(f, &mut app)).unwrap();
@@ -4904,6 +4912,7 @@ mod tests {
             app.apply(Msg::Player(crate::protocol::Playback {
                 player,
                 playable: player.ready(),
+                pausable: player.ready(),
                 ..Default::default()
             }));
             let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();

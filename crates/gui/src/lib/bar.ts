@@ -1,5 +1,6 @@
 // The bar's hints per screen, a key and a word each: the few a screen is for, then `h` for the rest. Every key is
 // one the screen's `h` sheet lists.
+import type { Playback } from "./protocol";
 import { firstScreen, type State } from "./reducer";
 import { canGet, relatedRows, screens, topRows } from "./screens.svelte";
 import { app } from "./store.svelte";
@@ -20,6 +21,10 @@ export function hints(m: State): [string, string][] {
 
 // Play goes while Kurodeck is closed, so the bar says why: not before the first poll, nor while working, when the
 // worker is not polling and the answer is stale.
+export function playerName(p: Playback): string {
+  return p.from === "kurodeck" ? "Kurodeck" : "cliamp";
+}
+
 export function kurodeckOff(m: State): boolean {
   const kurodeck = m.settings.rows.some((r) => r.key === "player" && (r.value as { Player?: string }).Player === "kurodeck");
   return kurodeck && m.polled && !m.playback.playable && !working();

@@ -19,6 +19,14 @@ describe("the bar", () => {
     }
   });
 
+  it("names the player the dock is showing", async () => {
+    const { playerName } = await import("./bar");
+    const { initial } = await import("./reducer");
+    const { playback } = initial();
+    expect(playerName(playback)).toBe("cliamp");
+    expect(playerName({ ...playback, from: "kurodeck" })).toBe("Kurodeck");
+  });
+
   it("says Kurodeck is off only once polled and while nothing is working", async () => {
     const { kurodeckOff } = await import("./bar");
     const { initial } = await import("./reducer");

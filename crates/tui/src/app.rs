@@ -1199,7 +1199,7 @@ impl App {
 
     /// Whether `space` has cliamp or Kurodeck to pause, which the system's player never is.
     pub fn can_toggle(&self) -> bool {
-        self.playback.player.ready()
+        self.playback.player.ready() && self.playback.pausable
     }
 
     /// The `player` setting, from the rows the worker sends, so a change on the settings screen counts at once.

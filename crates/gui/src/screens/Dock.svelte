@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { kurodeckOff } from "../lib/bar";
+  import { kurodeckOff, playerName } from "../lib/bar";
   import type { Status } from "../lib/protocol";
   import { settledCount } from "../lib/reducer";
   import { screens } from "../lib/screens.svelte";
@@ -26,10 +26,8 @@
   const progress = $derived(running() ? settledCount(m) / tracks.length : null);
   // cliamp and Kurodeck can be paused from here; the system's player runs on its own.
   const player = $derived(m.playback.player === "Running");
-  const kurodeck = $derived(m.playback.from === "kurodeck");
   // Off during a run or a question: the worker would take the toggle only once it is free.
-  // Kurodeck with nothing loaded has nothing to resume.
-  const toggles = $derived(!working() && !m.prompt && m.picking === null && !(kurodeck && !m.playback.track));
+  const toggles = $derived(!working() && !m.prompt && m.picking === null && m.playback.pausable);
   const logError = $derived(m.logs.some((l) => l.includes("ERROR")));
 </script>
 
@@ -67,7 +65,7 @@
     <div class="player">
       {#if player}
         <button class="round" aria-label={m.playback.playing ? "Pause" : "Play"} disabled={!toggles} onclick={() => void send("Toggle")}><Icon name={m.playback.playing ? "stop" : "play"} /></button>
-        <div class="said"><b>{m.playback.track ?? "Nothing playing"}</b><span class="muted">in {kurodeck ? "Kurodeck" : "cliamp"}</span></div>
+        <div class="said"><b>{m.playback.track ?? "Nothing playing"}</b><span class="muted">in {playerName(m.playback)}</span></div>
       {:else if off}
         <span class="muted">Kurodeck is off</span>
       {/if}

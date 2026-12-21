@@ -85,15 +85,22 @@
   `status` asks Accessibility about every window Kurodeck tracks, on its main
   thread, and the probe runs every poll. `music now` reads only the player's
   own state, and exits 1 when the app is closed, which is the one case `p` has
-  to be withdrawn for. An older Kurodeck refuses `music now` while running, so
-  only then is `ping` asked, to keep `p` offered there
-  (`kurodecks_answer_gives_the_transport_the_folder_and_the_title`). A menu bar
-  app quits as easily as cliamp stops, so caching it would leave `p` offered
-  and failing.
+  to be withdrawn for. An older Kurodeck refuses `music now` in its own words
+  ("music takes …") while running, which counts as up with its state unknown,
+  so `p` stays and nothing offers to pause it. No second call: a `ping` after
+  every failure doubled the spawns while Kurodeck was closed, and the wait
+  while it hung (`kurodecks_answer_gives_the_transport_the_folder_and_the_title`).
+  A menu bar app quits as easily as cliamp stops, so caching it would leave `p`
+  offered and failing.
+- **`Playback.pausable` is the one answer to "can space pause it".** The
+  terminal's `space`, the desktop's `space`, the dock's button and the bar's
+  glyph all read it, so a Kurodeck with nothing loaded is never offered a
+  pause that does nothing.
 - **Kurodeck's toggle is `music pause` or `music resume`, never `music
   toggle`,** which opens Kurodeck's folder picker when nothing is loaded. The
   state is asked first to choose between them
-  (`toggling_kurodeck_pauses_what_plays_and_resumes_what_does_not`).
+  (`toggling_kurodeck_pauses_what_plays_and_resumes_what_does_not`). Its
+  timeout is passed in, like every stub-tested call here.
 - **A playlist with nothing on disk is refused here.** Kurodeck answers the CLI
   before it reads the list, so an empty one would come back as playing while
   its bar said NO AUDIO. The count it reports is the tracks earworm found.

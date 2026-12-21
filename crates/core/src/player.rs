@@ -140,13 +140,13 @@ fn kurodeck_in(found: String, apps: &[PathBuf]) -> String {
 
 /// Whether Kurodeck is up to take a playlist. Not cached, like `running`: it is a menu bar app that quits.
 fn kurodeck_running() -> bool {
-    cfg!(target_os = "macos") && kurodeck_answers(&kurodeck_bin())
+    cfg!(target_os = "macos") && kurodeck_answers(&kurodeck_bin(), IPC)
 }
 
 // `ping` rather than `status`, which asks Accessibility about every window Kurodeck tracks and runs every poll.
 // It exits 1 with "Kurodeck isn't running" when the app is closed.
-fn kurodeck_answers(bin: &str) -> bool {
-    call(bin, IPC, &["ping"]).is_some_and(|(ok, _)| ok)
+fn kurodeck_answers(bin: &str, limit: Duration) -> bool {
+    call(bin, limit, &["ping"]).is_some_and(|(ok, _)| ok)
 }
 
 /// The tracks a playlist names that are on disk, relative entries read from the playlist's folder.
@@ -302,26 +302,34 @@ pub fn probe() -> Playback {
 /// What the chosen player is doing. Only Kurodeck can be asked besides cliamp.
 pub fn probe_for(choice: Choice) -> Playback {
     match choice {
-        Choice::Kurodeck if cfg!(target_os = "macos") => kurodeck_probe(&kurodeck_bin()),
+        Choice::Kurodeck if cfg!(target_os = "macos") => kurodeck_probe(&kurodeck_bin(), IPC),
         _ => probe(),
     }
 }
 
-// A Kurodeck from before `music now` refuses it while running, so `ping` tells that apart from a closed one.
-fn kurodeck_probe(bin: &str) -> Playback {
-    let reply = call(bin, IPC, &["music", "now"]);
-    let answers = || matches!(reply, Some((true, _))) || kurodeck_answers(bin);
-    read_kurodeck(reply.as_ref().filter(|(ok, _)| *ok).map(|(_, text)| text.as_str()), answers())
+fn kurodeck_probe(bin: &str, limit: Duration) -> Playback {
+    read_kurodeck(call(bin, limit, &["music", "now"]).as_ref().map(|(ok, text)| (*ok, text.as_str())))
 }
 
 /// `music now` prints `playing`, `paused` or `stopped`, then the track's path and title when there is one.
-fn read_kurodeck(now: Option<&str>, running: bool) -> Playback {
-    let mut lines = now.unwrap_or_default().lines();
+// A Kurodeck from before `music now` refuses it in its own words while running: up, with its state unknown,
+// so nothing offers to pause it. A closed one, or one that never answered, is off.
+fn read_kurodeck(reply: Option<(bool, &str)>) -> Playback {
+    let off = Playback { player: Player::Stopped, from: Choice::Kurodeck, ..Playback::default() };
+    let now = match reply {
+        Some((true, now)) => now,
+        Some((false, why)) if why.contains("music takes") => return Playback { player: Player::Running, ..off },
+        _ => return off,
+    };
+    let mut lines = now.lines();
     let state = lines.next().unwrap_or_default();
+    let folder = folder_of(lines.next());
+    let track = lines.next().map(str::to_string).filter(|t| !t.trim().is_empty());
     Playback {
-        player: if running { Player::Running } else { Player::Stopped },
-        folder: folder_of(lines.next()),
-        track: lines.next().map(str::to_string).filter(|t| !t.trim().is_empty()),
+        player: Player::Running,
+        pausable: track.is_some(),
+        folder,
+        track,
         playing: state == "playing",
         playable: false,
         from: Choice::Kurodeck,
@@ -355,6 +363,7 @@ fn read_status(text: &str) -> Playback {
         // `serve` sets it from the `player` setting, which a probe of cliamp cannot know.
         playable: false,
         from: Choice::Cliamp,
+        pausable: true,
     }
 }
 
@@ -426,15 +435,15 @@ fn open_with(bin: &str, folder: &Path, app: &str) -> Result<String> {
 /// Plays or pauses the chosen player. The system's player can't be reached, so that choice still means cliamp.
 pub fn toggle(choice: Choice) -> Result<()> {
     match choice {
-        Choice::Kurodeck => toggle_kurodeck(&kurodeck_bin()),
+        Choice::Kurodeck => toggle_kurodeck(&kurodeck_bin(), IPC),
         _ => toggle_with(&bin(), IPC),
     }
 }
 
 // `pause` and `resume` rather than `toggle`, which opens Kurodeck's folder picker when nothing is loaded.
-fn toggle_kurodeck(bin: &str) -> Result<()> {
-    let verb = if kurodeck_probe(bin).playing { "pause" } else { "resume" };
-    match call(bin, KURODECK, &["music", verb]) {
+fn toggle_kurodeck(bin: &str, limit: Duration) -> Result<()> {
+    let verb = if kurodeck_probe(bin, limit).playing { "pause" } else { "resume" };
+    match call(bin, limit.max(KURODECK), &["music", verb]) {
         None => bail!("Kurodeck did not answer  ·  check it is still running"),
         Some((false, why)) => bail!("{}", why.trim_start_matches("kurodeck: ")),
         Some((true, _)) => Ok(()),
@@ -586,31 +595,37 @@ mod tests {
 
     #[test]
     fn kurodecks_answer_gives_the_transport_the_folder_and_the_title() {
-        let now = read_kurodeck(Some("paused\n/Users/me/Music/Focus/01 Calm.m4a\nCalm"), true);
+        let now = read_kurodeck(Some((true, "paused\n/Users/me/Music/Focus/01 Calm.m4a\nCalm")));
         assert_eq!(now.player, Player::Running);
-        assert!(!now.playing);
+        assert!(!now.playing && now.pausable);
         assert_eq!(now.folder.as_deref(), Some(Path::new("/Users/me/Music/Focus")));
         assert_eq!(now.track.as_deref(), Some("Calm"));
         assert_eq!(now.from, Choice::Kurodeck);
-        assert!(read_kurodeck(Some("playing\n/a/b.m4a\nB"), true).playing);
+        assert!(read_kurodeck(Some((true, "playing\n/a/b.m4a\nB"))).playing);
 
-        // Nothing loaded: up, with no track.
-        let idle = read_kurodeck(Some("stopped"), true);
-        assert_eq!((idle.player, idle.track), (Player::Running, None));
-        // An older Kurodeck refuses `music now` but still answers `ping`.
-        assert_eq!(read_kurodeck(None, true).player, Player::Running);
-        assert_eq!(read_kurodeck(None, false).player, Player::Stopped);
+        // Nothing loaded: up, with nothing to pause.
+        let idle = read_kurodeck(Some((true, "stopped")));
+        assert_eq!((idle.player, idle.track, idle.pausable), (Player::Running, None, false));
+        // An older Kurodeck refuses `music now` in its own words: up, so `p` stays, but its state is unknown.
+        let old = read_kurodeck(Some((false, "kurodeck: music takes nothing (pick a folder), tracks, toggle")));
+        assert_eq!((old.player, old.pausable), (Player::Running, false));
+        // Closed, or never answered.
+        assert_eq!(read_kurodeck(Some((false, "kurodeck: Kurodeck isn't running"))).player, Player::Stopped);
+        assert_eq!(read_kurodeck(None).player, Player::Stopped);
     }
 
     #[test]
     fn toggling_kurodeck_pauses_what_plays_and_resumes_what_does_not() {
-        let (bin, log) = stub("kuro-playing", r#"[ "$2" = now ] && printf 'playing\n/m/a.m4a\nA\n'; exit 0"#);
-        toggle_kurodeck(&bin.display().to_string()).unwrap();
-        assert_eq!(calls(&log).last().map(String::as_str), Some("music|pause|"));
+        let (playing, log) = stub("kuro-playing", r#"[ "$2" = now ] && printf 'playing\n/m/a.m4a\nA\n'; exit 0"#);
+        toggle_kurodeck(&playing.display().to_string(), SLACK).unwrap();
+        assert_eq!(calls(&log), vec!["music|now|", "music|pause|"]);
 
-        let (bin, log) = stub("kuro-paused", r#"[ "$2" = now ] && printf 'paused\n/m/a.m4a\nA\n'; exit 0"#);
-        toggle_kurodeck(&bin.display().to_string()).unwrap();
-        assert_eq!(calls(&log).last().map(String::as_str), Some("music|resume|"));
+        let (paused, log) = stub("kuro-paused", r#"[ "$2" = now ] && printf 'paused\n/m/a.m4a\nA\n'; exit 0"#);
+        toggle_kurodeck(&paused.display().to_string(), SLACK).unwrap();
+        assert_eq!(calls(&log), vec!["music|now|", "music|resume|"]);
+        for bin in [playing, paused] {
+            let _ = std::fs::remove_dir_all(bin.parent().unwrap());
+        }
     }
 
     /* Driven through a stub, because running the real opener would put a
@@ -731,10 +746,10 @@ mod tests {
     #[test]
     fn kurodeck_is_up_when_ping_succeeds() {
         let (up, log) = stub("kurodeck-up", "exit 0");
-        assert!(kurodeck_answers(&up.to_string_lossy()));
+        assert!(kurodeck_answers(&up.to_string_lossy(), SLACK));
         assert_eq!(calls(&log), vec!["ping|".to_string()]);
         let (down, _) = stub("kurodeck-down", "echo \"kurodeck: Kurodeck isn't running\" >&2; exit 1");
-        assert!(!kurodeck_answers(&down.to_string_lossy()));
+        assert!(!kurodeck_answers(&down.to_string_lossy(), SLACK));
         for bin in [up, down] {
             let _ = std::fs::remove_dir_all(bin.parent().unwrap());
         }

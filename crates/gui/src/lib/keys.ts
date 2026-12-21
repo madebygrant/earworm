@@ -585,7 +585,7 @@ async function libraryKey(e: KeyboardEvent) {
   // Like `/`: the box takes the focus before the key's default, which would type the t into it.
   else if (k === "t") e.preventDefault(), void sc.findTracks();
   else if (k === "b") sc.openArtists();
-  else if (k === " " && m.playback.player === "Running") void send("Toggle");
+  else if (k === " " && m.playback.player === "Running" && m.playback.pausable) void send("Toggle");
   else if (!shelf) return;
   // A list's row carries its file as the path, so it goes by name and never to a folder command.
   else if (shelf.kind === "Custom") customKey(k, shelf.name, m.playback.playable);

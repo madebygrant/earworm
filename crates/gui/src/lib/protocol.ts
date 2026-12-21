@@ -82,6 +82,8 @@ export interface Playback {
   playing: boolean;
   /** Which player this describes: Kurodeck when it is the chosen player, else cliamp. */
   from: "cliamp" | "system" | "kurodeck";
+  /** Whether space and the dock's button would do anything: core's answer, so the two agree. */
+  pausable: boolean;
 }
 
 export interface PlaylistRow { id: string; label: string; folder: string; file: string; path: string | null }

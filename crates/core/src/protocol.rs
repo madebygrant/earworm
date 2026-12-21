@@ -377,6 +377,10 @@ pub struct Playback {
     /// Which player this describes: Kurodeck when it is the chosen player, since it answers for itself, else cliamp.
     #[serde(default)]
     pub from: crate::player::Choice,
+    /// Whether `space` and the dock's button would do anything: cliamp while it runs, Kurodeck while it has a
+    /// track and says what it is doing. One answer, so the key, the button and the bar's glyph agree.
+    #[serde(default)]
+    pub pausable: bool,
 }
 
 impl Playback {
@@ -1329,6 +1333,7 @@ pub mod test_support {
             // As `serve` sets it with cliamp chosen, the default.
             playable: player.ready(),
             from: crate::player::Choice::Cliamp,
+            pausable: player.ready(),
         }
     }
 

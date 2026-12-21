@@ -3096,7 +3096,7 @@ mod tests {
         let (mut app, cmds) = on_artists(vec![], vec![]);
         app.apply(Msg::Player(Playback { player: Player::Stopped, playable: true, ..Playback::default() }));
         assert!(app.can_play() && !app.can_toggle());
-        app.apply(Msg::Player(Playback { player: Player::Running, playable: true, ..Playback::default() }));
+        app.apply(Msg::Player(Playback { player: Player::Running, playable: true, pausable: true, ..Playback::default() }));
         assert!(app.can_play() && app.can_toggle());
         let rows = vec![Row { key: "player".into(), value: Value::Player(Choice::System), source: Source::Default, what: String::new(), when: When::Now, label: String::new(), group: crate::config::Group::App, desktop: true }];
         app.apply(Msg::Settings { text: String::new(), format: "m4a".into(), rows, brief: Vec::new() });
