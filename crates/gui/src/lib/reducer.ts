@@ -306,7 +306,7 @@ const handlers: Handlers = {
     // Opening a folder from disk ends in Done too; only a download that is still going is finished by it.
     const ended = s.run && !s.run.done && s.run.folder === s.folder;
     const stats = ended ? runStats(s.tracks, s.statuses) : null;
-    const run = stats ? { ...s.run!, done: true, ok: "Ok" in result, look: stats.look.length, failed: stats.failed.length } : s.run;
+    const run = stats ? { ...s.run!, done: true, ok: "Ok" in result, look: stats.unconfirmed.length, failed: stats.failed.length } : s.run;
     return { ...s, stage: said, resting: said, flash: null, done: result, run };
   },
   Unmark: (s) => ({ ...s, marked: [] }),

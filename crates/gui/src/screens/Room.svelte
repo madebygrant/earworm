@@ -3,7 +3,7 @@
   import { press } from "../lib/keys";
   import { bars, runStats } from "../lib/run";
   import { app } from "../lib/store.svelte";
-  import { label, names, tone, ui } from "../lib/ui.svelte";
+  import { label, names, tone, ui, word } from "../lib/ui.svelte";
   import FilterBox from "./FilterBox.svelte";
   import Icon from "./Icon.svelte";
   import TrackRow from "./TrackRow.svelte";
@@ -30,6 +30,8 @@
   }
   const first = (list: Track[]) => (list.length ? names(list[0])[0] : "");
   const errorLine = (l: string) => (l.includes("ERROR") ? "error" : l.includes("WARNING") ? "warn" : "");
+  // The desktop's word for a status, as a finished folder says it, so a track reads the same before and after.
+  const said = (status: Track["status"]) => word(status)?.desktop ?? label(status);
 </script>
 
 <section class="view room">
@@ -45,19 +47,19 @@
           <svg class="spark" viewBox="0 0 100 38" preserveAspectRatio="none" aria-hidden="true"><polyline points={spark} /></svg>
         </div>
         <div class="tile">
-          <div class="top"><div><div class="n">{s.look.length}</div><div class="l">worth a look</div></div><span class="ic" style:background="var(--warn)"><Icon name="missing" /></span></div>
-          {#if s.look.length}<div class="why">{first(s.look)}<span style:color={tone(s.look[0].status)}>{s.look[0].note || label(s.look[0].status)}</span></div>{/if}
+          <div class="top"><div><div class="n">{s.unconfirmed.length}</div><div class="l">unconfirmed</div></div><span class="ic" style:background="var(--warn)"><Icon name="missing" /></span></div>
+          {#if s.unconfirmed.length}<div class="why">{first(s.unconfirmed)}<span style:color={tone(s.unconfirmed[0].status)}>{s.unconfirmed[0].note || said(s.unconfirmed[0].status)}</span></div>{/if}
         </div>
         <div class="tile">
           <div class="top"><div><div class="n">{s.failed.length}</div><div class="l">failed</div></div><span class="ic" style:background="var(--error)"><Icon name="retry" /></span></div>
-          {#if s.failed.length}<div class="why">{first(s.failed)}<span style:color="var(--error)">{s.failed[0].note || label(s.failed[0].status)}</span></div>{/if}
+          {#if s.failed.length}<div class="why">{first(s.failed)}<span style:color="var(--error)">{s.failed[0].note || said(s.failed[0].status)}</span></div>{/if}
         </div>
       </div>
       <div class="card table">
         <div class="toolbar">
           <div class="seg" role="group" aria-label="Show">
             <button class:on={!m.review} aria-pressed={!m.review} disabled={ui.typing} onclick={() => m.review && press("v")}>All</button>
-            <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Needs a look</button>
+            <button class:on={m.review} aria-pressed={m.review} disabled={ui.typing} onclick={() => !m.review && press("v")}>Unconfirmed</button>
           </div>
           <FilterBox bind:value={ui.filter} typing={ui.typing} placeholder="filter tracks" count={ui.filter || m.review ? `${shown.length} of ${tracks.length}` : ""} />
         </div>
@@ -65,7 +67,7 @@
           {#snippet head()}<tr><th>#</th><th></th><th>track</th><th>confidence</th><th>status</th><th>source</th><th>length</th></tr>{/snippet}
           {#each shown as t (t.index)}
             {@const [title, artist] = names(t)}
-            <TrackRow num={t.index} word={label(t.status)} color={tone(t.status)} {title} {artist} source={t.source} score={t.score}
+            <TrackRow num={t.index} word={said(t.status)} color={tone(t.status)} {title} {artist} source={t.source} score={t.score}
               duration={t.duration} thumb={null} cur={t.index === cursor} marked={marked.includes(t.index)} onpick={() => pick(t)} />
           {/each}
         </Wall>
@@ -85,7 +87,7 @@
           <div class="cap">{s.fetched} of {s.total} fetched · {s.confirmed} confirmed</div>
         </div>
         <div class="kv">
-          <div><b>{s.look.length}</b><span>worth a look</span></div><div><b>{s.failed.length}</b><span>failed</span></div>
+          <div><b>{s.unconfirmed.length}</b><span>unconfirmed</span></div><div><b>{s.failed.length}</b><span>failed</span></div>
           <div><b>{s.queued}</b><span>queued</span></div><div><b>{s.skipped}</b><span>skipped</span></div>
         </div>
       </div>

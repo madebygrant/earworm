@@ -6,7 +6,7 @@ export interface RunStats {
   fetched: number;
   // In the slot core paints checked tracks in.
   confirmed: number;
-  look: Track[];
+  unconfirmed: Track[];
   failed: Track[];
   queued: number;
   skipped: number;
@@ -15,15 +15,15 @@ export interface RunStats {
 // Every progress tick asks again, so the table is looked up once and the tracks walked once.
 export function runStats(tracks: Track[], words: Word[]): RunStats & { line: number[] } {
   const word = new Map(words.map((w) => [w.status, w]));
-  const s = { total: tracks.length, fetched: 0, confirmed: 0, look: [] as Track[], failed: [] as Track[], queued: 0, skipped: 0, line: [] as number[] };
+  const s = { total: tracks.length, fetched: 0, confirmed: 0, unconfirmed: [] as Track[], failed: [] as Track[], queued: 0, skipped: 0, line: [] as number[] };
   for (const t of tracks) {
     const w = word.get(t.status);
     // Core's `fetched`, not "has a path": the listing gives a track its path before it is fetched.
     if (w?.fetched) s.fetched++;
     if (w?.slot === "cursor") s.confirmed++;
-    // Core flags a failure as worth a look too; it has its own tile.
+    // Core's unconfirmed is a tag guess only, never a failure, which has its own tile.
     if (w?.slot === "error") s.failed.push(t);
-    else if (w?.look) s.look.push(t);
+    else if (w?.unconfirmed) s.unconfirmed.push(t);
     if (t.status === "Pending") s.queued++;
     if (t.status === "Skipped") s.skipped++;
     s.line.push(s.confirmed / tracks.length);

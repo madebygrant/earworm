@@ -89,13 +89,13 @@ already in the folder.
 
 ## A download
 
-![A download halfway through: counts of fetched, confirmed, worth a look and
+![A download halfway through: counts of fetched, confirmed, unconfirmed and
 failed tracks over the track table, the run's settings and a gauge beside
 it, and the dock saying the log has errors](images/desktop/run.jpg)
 
-While it runs, four tiles count the tracks fetched, confirmed, worth a look
+While it runs, four tiles count the tracks fetched, confirmed, unconfirmed
 and failed, over a table of every track. Each track's status word changes as
-it goes, and the cursor follows the track being worked on until you move it.
+it goes, from Waiting to Downloaded, Tagging and Confirmed, and the cursor follows the track being worked on until you move it.
 Beside the table are the run's settings and how much of it is fetched. `l`
 opens the yt-dlp log, and the dock says when it holds an error.
 

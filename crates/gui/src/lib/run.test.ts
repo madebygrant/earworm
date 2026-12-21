@@ -16,7 +16,7 @@ describe("runStats", () => {
       track("Failed", { path: "/e" }), track("Pending", { path: "/f" }), track("Skipped"), track("Tagging", { path: "/d" }), track("Gone", { path: "/g" }),
     ];
     const s = runStats(tracks, statuses);
-    expect([s.total, s.fetched, s.confirmed, s.look.length, s.failed.length, s.queued, s.skipped]).toEqual([8, 4, 2, 1, 1, 1, 1]);
+    expect([s.total, s.fetched, s.confirmed, s.unconfirmed.length, s.failed.length, s.queued, s.skipped]).toEqual([8, 4, 2, 1, 1, 1, 1]);
   });
 });
 
