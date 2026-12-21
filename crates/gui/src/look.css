@@ -532,7 +532,8 @@ main.app { grid-template-columns: minmax(0, 1fr); }
 
 /* The sidebar: where you can go, always on screen. Narrow, it keeps only the icons. */
 .look nav.side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 16px; background: var(--far); border-right: 1px solid var(--line); }
-.look nav.side .logo { padding: 2px 8px 16px; font-size: 18px; }
+/* Clears the macOS traffic lights, which overlay the top of the sidebar. */
+.look nav.side .logo { padding: 18px 8px 16px; font-size: 18px; }
 .look nav.side .logo i { width: 26px; height: 26px; }
 .look nav.side h2 { margin: 16px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .look nav.side button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 9px; color: var(--muted); font-weight: 600; text-align: left; }
