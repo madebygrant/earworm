@@ -686,3 +686,11 @@ main.app { grid-template-columns: minmax(0, 1fr); }
 .look .swatches .chip { position: relative; top: auto; left: auto; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; font-size: 12px; text-transform: none; }
 .look .swatches .chip i { width: 8px; height: 8px; border-radius: 4px; }
 .look .look-bar.bad button { background: var(--error); }
+
+/* The track the player has loaded: its icon where the number was, and the accent, so it is found at a glance. */
+.look tr.onair td { background: var(--glow); }
+.look tr.onair .t { color: var(--accent); }
+.look .air { display: inline-grid; place-items: center; color: var(--accent); }
+.look .air .i { width: 13px; height: 13px; fill: currentColor; }
+.look .s.onair { outline: 2px solid var(--accent); outline-offset: 2px; }
+.look .s .kind.air { background: var(--accent); color: var(--ink); }

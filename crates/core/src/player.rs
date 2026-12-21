@@ -323,12 +323,13 @@ fn read_kurodeck(reply: Option<(bool, &str)>) -> Playback {
     };
     let mut lines = now.lines();
     let state = lines.next().unwrap_or_default();
-    let folder = folder_of(lines.next());
+    let path = lines.next();
     let track = lines.next().map(str::to_string).filter(|t| !t.trim().is_empty());
     Playback {
         player: Player::Running,
         pausable: track.is_some(),
-        folder,
+        folder: folder_of(path),
+        file: file_of(path),
         track,
         playing: state == "playing",
         playable: false,
@@ -352,6 +353,7 @@ fn read_status(text: &str) -> Playback {
     Playback {
         player: Player::Running,
         folder: folder_of(state.pointer("/track/path").and_then(Value::as_str)),
+        file: file_of(state.pointer("/track/path").and_then(Value::as_str)),
         /* cliamp's own title, which is the tags it read rather than the
            filename: for a track earworm wrote, that is the corrected name. */
         track: state
@@ -370,6 +372,11 @@ fn read_status(text: &str) -> Playback {
 /* cliamp names the track and never the playlist, so the folder is what says
    which library row is on air. A radio stream's path is a URL and belongs to
    no folder, which the leading slash is enough to tell apart. */
+// Under the same rule as the folder: a stream's URL is not a file in the library.
+fn file_of(path: Option<&str>) -> Option<PathBuf> {
+    path.filter(|p| p.starts_with('/')).map(PathBuf::from)
+}
+
 fn folder_of(path: Option<&str>) -> Option<PathBuf> {
     let path = path.filter(|p| p.starts_with('/'))?;
     Path::new(path).parent().map(Path::to_path_buf)
@@ -571,6 +578,7 @@ mod tests {
         assert_eq!(now.player, Player::Running);
         assert!(!now.playing, "paused was read as playing");
         assert_eq!(now.folder.as_deref(), Some(Path::new("/Users/me/Music/Attack on Titan")));
+        assert_eq!(now.file.as_deref().and_then(Path::parent), now.folder.as_deref(), "the file is the folder's");
         assert_eq!(now.track.as_deref(), Some("Vogel im Käfig - Attack on Titan Jazz"));
 
         let playing = read_status(&json.replace("\"paused\"", "\"playing\""));
@@ -584,7 +592,7 @@ mod tests {
 
         // A stream has a URL for a path and no folder behind it.
         let stream = read_status(r#"{"state":"playing","track":{"title":"BBC 6","path":"https://stream"}}"#);
-        assert_eq!(stream.folder, None);
+        assert_eq!((stream.folder, stream.file), (None, None));
         assert_eq!(stream.track.as_deref(), Some("BBC 6"));
 
         // Nothing loaded at all, which is not the same as nothing playing.
@@ -599,6 +607,7 @@ mod tests {
         assert_eq!(now.player, Player::Running);
         assert!(!now.playing && now.pausable);
         assert_eq!(now.folder.as_deref(), Some(Path::new("/Users/me/Music/Focus")));
+        assert_eq!(now.file.as_deref(), Some(Path::new("/Users/me/Music/Focus/01 Calm.m4a")));
         assert_eq!(now.track.as_deref(), Some("Calm"));
         assert_eq!(now.from, Choice::Kurodeck);
         assert!(read_kurodeck(Some((true, "playing\n/a/b.m4a\nB"))).playing);

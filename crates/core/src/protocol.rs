@@ -365,6 +365,10 @@ pub struct Playback {
     /// library row is the one on air; a radio stream has no folder.
     #[serde(serialize_with = "lossy::opt_path")]
     pub folder: Option<PathBuf>,
+    /// The loaded track's own file, which is what marks the row playing in a track list: a title can repeat
+    /// within a folder and the path cannot.
+    #[serde(default, serialize_with = "lossy::opt_path")]
+    pub file: Option<PathBuf>,
     /// What cliamp calls the loaded track. The folder says which playlist is
     /// on air and never which song, which is the question people actually
     /// have. `None` for a stream, or a cliamp that reports no title.
@@ -1328,6 +1332,7 @@ pub mod test_support {
         Playback {
             player,
             folder: folder.map(PathBuf::from),
+            file: None,
             track: None,
             playing,
             // As `serve` sets it with cliamp chosen, the default.

@@ -63,6 +63,9 @@
   // A track's state only when it is wrong, in the desktop's words.
   // This album is what the player has loaded, so its Play pauses and resumes rather than starting it again.
   const onAir = $derived(!!shelf && m.playback.pausable && m.playback.folder === shelf.path);
+  // The row whose file the player has loaded, and whether it is playing or paused there.
+  const air = (t: Track): "playing" | "paused" | null =>
+    !!t.path && t.path === m.playback.file && m.playback.player === "Running" ? (m.playback.playing ? "playing" : "paused") : null;
   const flag = (t: Track) => (word(t.status)?.quiet ? "" : (word(t.status)?.desktop ?? label(t.status)));
   const errorLine = (line: string) => (line.includes("ERROR") ? "error" : line.includes("WARNING") ? "warn" : "");
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -136,8 +139,9 @@
         {#snippet head()}<tr><th>#</th><th>Title</th><th></th><th class="n">Time</th></tr>{/snippet}
         {#each shown as t (t.index)}
           {@const [title, artist] = names(t)}
-          <tr class="tracklist" class:cur={t.index === m.cursor} data-k={t.index} onclick={() => pick(t)}>
-            <td class="a">{#if m.marked.includes(t.index)}<span title="marked"><Icon name="mark" /></span>{:else}{t.index}{/if}</td>
+          {@const on = air(t)}
+          <tr class="tracklist" class:cur={t.index === m.cursor} class:onair={!!on} data-k={t.index} onclick={() => pick(t)}>
+            <td class="a">{#if on}<span class="air" title={on === "playing" ? "Playing" : "Paused"}><Icon name={on === "playing" ? "play" : "pause"} /></span>{:else if m.marked.includes(t.index)}<span title="marked"><Icon name="mark" /></span>{:else}{t.index}{/if}</td>
             <td><span class="t">{title}</span>{#if artist && artist !== shelf?.artist} <span class="a">{artist}</span>{/if}</td>
             <td class="status" style:color={tone(t.status)}>{flag(t)}</td>
             <td class="a n">{clock(t.duration)}</td>
@@ -152,14 +156,16 @@
           {@const marked = m.marked.includes(t.index)}
           {#if ui.mode === "list"}
             <TrackRow num={t.index} word={flag(t)} color={tone(t.status)} {title} {artist} source={t.source}
-              score={t.score} duration={t.duration} thumb={thumb(t)} cur={t.index === m.cursor} {marked} onpick={() => pick(t)} />
+              score={t.score} duration={t.duration} thumb={thumb(t)} cur={t.index === m.cursor} {marked} air={air(t)} onpick={() => pick(t)} />
           {:else}
             {@const art = thumb(t)}
-            <div class="s" class:empty={!art} class:error={slot(t) === "error"} class:gone={t.status === "Gone"} class:cur={t.index === m.cursor}
+            {@const on = air(t)}
+            <div class="s" class:empty={!art} class:error={slot(t) === "error"} class:gone={t.status === "Gone"} class:cur={t.index === m.cursor} class:onair={!!on}
               data-k={t.index} role="button" tabindex="-1" onclick={() => pick(t)} onkeydown={() => {}}>
               {#if art}<img src={convertFileSrc(art)} alt="" />{:else}{slot(t) === "error" ? "!" : pad(t.index)}{/if}
               {#if flag(t)}<span class="st {slot(t)}">{flag(t)}</span>{/if}
-              {#if marked}<span class="kind" title="marked"><Icon name="mark" /></span>{/if}
+              {#if on}<span class="kind air" title={on === "playing" ? "Playing" : "Paused"}><Icon name={on === "playing" ? "play" : "pause"} /></span>
+              {:else if marked}<span class="kind" title="marked"><Icon name="mark" /></span>{/if}
               <div class="cap">{title}<small>{artist}</small></div>
             </div>
           {/if}

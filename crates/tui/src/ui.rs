@@ -3525,6 +3525,7 @@ mod tests {
             app.apply(Msg::Player(crate::protocol::Playback {
                 player: crate::protocol::Player::Running,
                 folder: None,
+                file: None,
                 track: title.map(str::to_string),
                 playing: true,
                 playable: true,
@@ -4859,6 +4860,7 @@ mod tests {
             app.apply(Msg::Player(crate::protocol::Playback {
                 player: crate::protocol::Player::Running,
                 folder: folder.map(std::path::PathBuf::from),
+                file: None,
                 track: None,
                 playing,
                 playable: true,

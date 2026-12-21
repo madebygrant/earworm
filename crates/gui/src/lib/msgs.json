@@ -186,6 +186,7 @@
     },
     {
       "Player": {
+        "file": null,
         "folder": "/music/Focus",
         "from": "cliamp",
         "pausable": true,
